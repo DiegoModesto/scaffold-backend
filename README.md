@@ -47,6 +47,7 @@ tests/
 
 - .NET 11 SDK (`global.json` pins `11.0.100`, `latestFeature` rollForward)
 - Docker + Docker Compose (for Postgres / RabbitMQ / Seq)
+- Aspire CLI 17 (optional, for Option C): `dotnet tool install -g Aspire.Cli` (or `curl -sSL https://aspire.dev/install.sh | bash`)
 - `dotnet-ef` optional for migrations
 
 ### Installation
@@ -107,6 +108,16 @@ dotnet run --project src/EntryPoints/Web.Blazor  # Blazor UI
 dotnet run --project src/EntryPoints/CronJobs    # cron-based background jobs
 dotnet run --project src/EntryPoints/Worker      # RabbitMQ consumer
 ```
+
+**Option C — Aspire (everything from the IDE/CLI, with the Aspire dashboard):**
+
+```bash
+aspire run      # from the repo root; aspire.config.json points to src/AppHost
+# Dashboard   → URL printed by the CLI (logs, traces, metrics of all six services)
+# Web.API → http://localhost:5010 · Web.Blazor → :5002 · Auth.API → :5100 · Gateway → :5200
+```
+
+`src/AppHost` starts both Postgres servers, Redis, RabbitMQ and Seq as containers and wires the services through the same env vars as `compose.yaml`. Use either Compose or Aspire, not both at once (same HTTP ports).
 
 ### EF Core migrations
 
@@ -401,6 +412,7 @@ tests/
 
 - SDK .NET 11 (`global.json` fixa em `11.0.100`, com `latestFeature`)
 - Docker + Docker Compose (Postgres / RabbitMQ / Seq)
+- Aspire CLI 17 (opcional, para a Opção C): `dotnet tool install -g Aspire.Cli` (ou `curl -sSL https://aspire.dev/install.sh | bash`)
 - `dotnet-ef` opcional para migrations
 
 ### Instalação
@@ -458,6 +470,16 @@ dotnet run --project src/EntryPoints/Web.Blazor  # UI Blazor
 dotnet run --project src/EntryPoints/CronJobs    # jobs em background (cron)
 dotnet run --project src/EntryPoints/Worker      # consumer RabbitMQ
 ```
+
+**Opção C — Aspire (tudo pela IDE/CLI, com o dashboard do Aspire):**
+
+```bash
+aspire run      # na raiz do repo; aspire.config.json aponta para src/AppHost
+# Dashboard   → URL exibida pela CLI (logs, traces e métricas dos seis serviços)
+# Web.API → http://localhost:5010 · Web.Blazor → :5002 · Auth.API → :5100 · Gateway → :5200
+```
+
+O `src/AppHost` sobe os dois Postgres, Redis, RabbitMQ e Seq como containers e liga os serviços pelas mesmas variáveis de ambiente do `compose.yaml`. Use Compose ou Aspire, não os dois ao mesmo tempo (mesmas portas HTTP).
 
 ### Migrations EF Core
 
