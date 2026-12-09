@@ -1,8 +1,12 @@
-# CLAUDE.md — AI Agent Instructions
+# CLAUDE.md
 
-This file is the **single source of truth for AI coding agents** (Claude Code, Cursor, Copilot, Aider, etc.) working on this repository. Read it end-to-end before making changes.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-> `AGENTS.md` and `.github/copilot-instructions.md` point here. Update this file — not the pointers.
+It is the **single source of truth for AI coding agents** (Claude Code, Cursor, Copilot, Aider, etc.) working on this repository. Read it end-to-end before making changes.
+
+> `AGENTS.md`, `.github/copilot-instructions.md` and `.cursor/rules/project.mdc` point here. Update this file — not the pointers.
+>
+> Companion: `docs/AGENT_GUIDE.md` explains how the assembled system behaves at runtime (SSO topology, trust boundaries, request flow through Gateway → Web.API / Auth.API). Read it before touching auth, Gateway, or BFF code. Rule precedence: this file > `AGENT_GUIDE.md` > inline comments.
 
 ---
 
@@ -28,6 +32,8 @@ Web.API    ──► Infra ──► Application ──► Domain ──► Shar
 Web.Blazor ──► Infra
 CronJobs   ──► Infra
 Worker     ──► Infra
+Gateway    ──► Infra
+Auth.API   ──► Auth.Infra ──► Auth.Application ──► Auth.Domain ──► SharedKernel   (also references Infra)
 ```
 
 **Hard rules:**
@@ -142,7 +148,8 @@ tests/
 ├── Auth.Domain.UnitTests/           # Auth aggregate tests
 ├── Auth.Application.UnitTests/      # Auth handler/validator tests
 ├── Auth.API.IntegrationTests/       # WebApplicationFactory + Postgres/Redis Testcontainers + WireMock Entra
-└── Gateway.IntegrationTests/        # YARP introspection cache + forwarded identity tests
+├── Gateway.IntegrationTests/        # YARP introspection cache + forwarded identity tests
+└── Web.Blazor.IntegrationTests/     # BFF auth (cookie/OIDC, token store) + admin pages
 ```
 
 ---
@@ -153,19 +160,24 @@ tests/
 # build / test
 dotnet restore
 dotnet build BaseProjectScaffold.sln
-dotnet test BaseProjectScaffold.sln                                    # 35+ tests across 3 suites
+dotnet test BaseProjectScaffold.sln                                    # all 8 test projects
 dotnet test tests/Application.UnitTests/Application.UnitTests.csproj   # unit only
+dotnet test tests/Web.API.IntegrationTests                             # integration + architecture rules (no Docker)
 dotnet test --filter "FullyQualifiedName~<TestName>"                   # single test
+# Auth.API / Gateway / Web.Blazor integration tests use Testcontainers (Postgres/Redis) — Docker must be running.
 
 # run
 dotnet run --project src/EntryPoints/Web.API
 dotnet run --project src/EntryPoints/Web.Blazor
 dotnet run --project src/EntryPoints/CronJobs
 dotnet run --project src/EntryPoints/Worker
+dotnet run --project src/EntryPoints/Auth.API
+dotnet run --project src/EntryPoints/Gateway
 
-# local infra (postgres + rabbitmq + seq)
-docker compose up -d
-docker compose up -d postgres rabbitmq seq     # infra only, run API from IDE
+# local infra
+bash scripts/generate-dev-saml-cert.sh          # one-time: dev NetSuite SAML cert (compose mounts it into auth.api)
+docker compose up -d                            # everything
+docker compose up -d postgres auth-postgres rabbitmq redis seq   # infra only, run services from IDE
 
 # EF Core migrations
 dotnet ef migrations add <Name> \
@@ -483,9 +495,9 @@ Cross-cutting RabbitMQ infrastructure lives here so all four entrypoints share i
 ### Web.Blazor (`src/EntryPoints/Web.Blazor`)
 
 - Blazor Server with Interactive Server render mode (`AddInteractiveServerComponents` + `AddInteractiveServerRenderMode`).
-- References `Application` and `Infra` directly so razor components can inject `ICommandHandler<,>` / `IQueryHandler<,>` and dispatch through the same validation pipeline as Web.API.
-- Razor components must inject the **handler interface**, never the concrete class — same rule as endpoints (§5.1 step 4).
-- Auth/session is up to you; the scaffold wires `AddInfrastructure` (which adds JWT bearer) for parity but you may swap to cookie auth for an interactive UI.
+- It is a **BFF**, not a direct consumer of the Application layer: it references only `Infra` (for OpenTelemetry), has no DbContext / handlers, and does not call `AddInfrastructure`. Data comes from Auth.API admin endpoints through the Gateway via `IAdminGatewayClient`.
+- Auth is cookie session + OIDC (code + PKCE) against Auth.API (`BffAuthenticationExtensions`); access/refresh tokens live server-side in Redis (`RedisTokenStore`), never in the browser.
+- Tests: `tests/Web.Blazor.IntegrationTests`.
 
 ---
 
@@ -595,7 +607,7 @@ Local dev: point an OpenTelemetry collector at `http://localhost:4317` and set `
    - Endpoints under `src/EntryPoints/Web.API/Endpoints/SampleEntity/`
    - Tests in all three test projects
    - `IApplicationDbContext.SampleEntities` and `ApplicationDbContext.SampleEntities`
-3. Update `Jwt:Issuer` / `Jwt:Audience` defaults.
+3. Update the OpenIddict client ids / secrets seeded by `OpenIddictClientSeedHostedService` (`bff-blazor`, `web-api`, `gateway`) and the matching `Auth__*` env vars.
 4. Update `compose.yaml` service names, DB name, ports.
 5. Generate a fresh initial migration.
 6. Rewrite `README.md` for the new project (keep the shape: EN + PT + Mermaid flow).
