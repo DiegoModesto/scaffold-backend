@@ -19,6 +19,7 @@ It is the **single source of truth for AI coding agents** (Claude Code, Cursor, 
 - Target framework: `net11.0`, set **once** in `Directory.Build.props` (projects don't repeat it). SDK pinned by `global.json` (11.0.100+). .NET 11 is STS (supported until Nov 2028); C# 15 is the default language version.
 - Central Package Management: all versions live in `Directory.Packages.props`
 - NuGet packages restore into a repo-local `.nuget-cache/` folder (configured in `nuget.config`, gitignored). This avoids permission issues with the global `~/.nuget/packages/` cache and keeps installs reproducible per checkout. Delete the folder to force a clean restore.
+- Local orchestration: `src/AppHost` (Aspire 17, `aspire run`) runs every entrypoint plus the infra containers with the Aspire dashboard; `compose.yaml` stays the container path. The AppHost is dev tooling, not an entrypoint.
 - Entrypoints: `Web.API` (HTTP/JSON), `Web.Blazor` (Blazor Server UI), `Worker` (RabbitMQ consumer), `CronJobs` (Cronos scheduler), `Auth.API` (standalone identity service — separate bounded context with its own DB), `Gateway` (YARP reverse proxy with Redis-backed introspection cache).
 
 ---
@@ -58,6 +59,7 @@ Auth.API   ──► Auth.Infra ──► Auth.Application ──► Auth.Domain
 
 ```
 src/
+├── AppHost/                         # Aspire 17 AppHost (local dev only): containers + six services, same env vars as compose
 ├── SharedKernel/                    # Result, Error, ErrorType, ValidationError, Entity, Enumeration
 ├── Domain/                          # Aggregates + domain errors (placeholder: SampleEntities/)
 ├── Application/
@@ -176,6 +178,11 @@ dotnet run --project src/EntryPoints/CronJobs
 dotnet run --project src/EntryPoints/Worker
 dotnet run --project src/EntryPoints/Auth.API
 dotnet run --project src/EntryPoints/Gateway
+
+# local orchestration with Aspire (Aspire CLI 17: dotnet tool install -g Aspire.Cli)
+aspire run                                      # from the repo root (aspire.config.json → src/AppHost); prints the dashboard URL
+aspire run --isolated                           # random ports — use when 5002/5010/5100/5200 are taken (OIDC login then won't work)
+aspire describe / aspire logs <resource> / aspire otel spans <resource> / aspire stop
 
 # local infra
 bash scripts/generate-dev-saml-cert.sh          # one-time: dev NetSuite SAML cert (compose mounts it into auth.api)
@@ -550,6 +557,16 @@ Cross-cutting RabbitMQ infrastructure lives here so all four entrypoints share i
 
 ---
 
+### AppHost (`src/AppHost`, Aspire 17)
+
+- Local dev orchestration only. `aspire run` from the repo root (`aspire.config.json` → `src/AppHost/AppHost.csproj`). Requires the Aspire CLI 17 and Docker.
+- **Services are wired through the same env vars as `compose.yaml`** (§9): `DB_CONNECTION_STRING`, `ConnectionStrings__AuthDb`, `Redis__ConnectionString`, `RABBITMQ_*`, `Auth__*`, `ReverseProxy__Clusters__*`, `Serilog__WriteTo__1__Args__ServerUrl`. No entrypoint references Aspire packages or knows it runs under Aspire — keep it that way. When you add an env var to a service, add it to **both** `compose.yaml` and `AppHost.cs`.
+- Connection strings go in as `resource.Resource.ConnectionStringExpression`; composed values (`{authUrl}/connect/introspect`) as `ReferenceExpression.Create($"...")`. Never pass a `ParameterResource`/`EndpointReferenceExpression` through the `object` overload of `WithEnvironment`.
+- HTTP services keep **fixed** host ports (Web.API 5010, Web.Blazor 5002, Auth.API 5100, Gateway 5200) because the BFF redirect URI and the OpenIddict issuer are seeded with them. Infra containers use dynamic ports.
+- No ServiceDefaults project: OpenTelemetry stays in `Infra.Observability`; the dashboard receives it because Aspire injects `OTEL_EXPORTER_OTLP_ENDPOINT`.
+- Dev secrets are AppHost parameters (`openiddict-*-secret`) with compose's dev defaults; override with `dotnet user-secrets set Parameters:<name> <value> --project src/AppHost`. Generated infra passwords live in the AppHost's user secrets.
+- Worker / CronJobs register `AddDatabase` (not `AddInfrastructure`): they have no HTTP pipeline, so they must not require `Auth:*`.
+
 ## 11.bis Observability — OpenTelemetry
 
 `src/Infra/Observability/OpenTelemetryExtensions.cs` exposes a single composition entrypoint:
@@ -674,6 +691,7 @@ Every concept with identity or a business rule gets its own type in the domain. 
 | ComplexProperty looks tempting for VOs | EF InMemory does not support complex types at all (save, materialize or query) — ~16 test files would break | VOs use `ValueConverter` (decided in the rich-domain spike, see `docs/superpowers/specs/2026-09-02-rich-domain-value-objects-design.md`) |
 | `"/path"` accepted as an absolute URI | On Unix `Uri.TryCreate("/path", UriKind.Absolute, …)` succeeds as `file:///path` | Check the scheme too (`RedirectUri` requires http/https) |
 | `*DbContextModelTests` red after a refactor | The EF model no longer matches the latest migration snapshot | If the column change is intended, add a migration; if not (e.g. a VO converter renamed a column), fix the mapping |
+| `aspire run`: `address already in use` on 5002/5010/5100/5200 | A Compose stack or a `dotnet run` of the same service is already listening | Stop it, or `aspire run --isolated` (random ports; OIDC login through the BFF won't work there) |
 | `CS0234: 'Embedded' does not exist in namespace 'Microsoft.Extensions.Validation'` in `Web.Blazor.GlobalUsings.g.cs` | An editor build host (e.g. VS Code C# Dev Kit) running an older SDK (.NET 10) writes into the same `obj/` and its Razor targets add that global using | Point the editor at the .NET 11 SDK (install it system-wide and restart the editor), then rebuild. Not a code problem |
 
 ---

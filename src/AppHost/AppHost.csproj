@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Local dev orchestration only (aspire run). compose.yaml stays the container/deploy path.
+       TargetFramework, ImplicitUsings and Nullable come from Directory.Build.props. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Aspire stores generated infra passwords here, so they survive restarts (data volumes depend on it). -->
+    <UserSecretsId>22fd87a3-ca71-4989-99cb-02e52ee13e44</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <PackageReference Include="Aspire.Hosting.RabbitMQ" />
+    <PackageReference Include="Aspire.Hosting.Redis" />
+    <PackageReference Include="Aspire.Hosting.Seq" />
+  </ItemGroup>
+
+</Project>
