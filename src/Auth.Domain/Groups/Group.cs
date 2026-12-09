@@ -20,14 +20,17 @@ public sealed class Group : Entity
 
     public static Group Create(Guid tenantId, string name, string description)
     {
-        return new Group
+        var entity = new Group
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             Name = name,
             Description = description,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        entity.MarkCreated();
+
+        return entity;
     }
 
     public void LinkEntraGroup(Guid entraGroupId) => EntraGroupId = entraGroupId;
@@ -39,12 +42,6 @@ public sealed class Group : Entity
         Name = name;
         Description = description;
         EntraGroupId = entraGroupId;
-    }
-
-    public void Delete()
-    {
-        IsDeleted = true;
-        DeletedAt = DateTimeOffset.UtcNow;
     }
 
     public void AssignRole(Guid roleId) => _roleIds.Add(roleId);

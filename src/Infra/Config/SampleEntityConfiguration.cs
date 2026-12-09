@@ -17,7 +17,7 @@ internal sealed class SampleEntityConfiguration : AbstractConfiguration<SampleEn
         builder.Property(e => e.TenantId).IsRequired();
         builder.HasIndex(e => new { e.TenantId, e.Id });
 
-        builder.Property(e => e.Name).IsRequired().HasMaxLength(200);
-        builder.Property(e => e.Description).HasMaxLength(2000);
+        builder.Property(e => e.Name).IsRequired().HasMaxLength(SampleEntityName.MaxLength);
+        builder.Property(e => e.Description).HasMaxLength(SampleEntity.DescriptionMaxLength);
     }
 }

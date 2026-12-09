@@ -16,15 +16,18 @@ public sealed class Tenant : Entity
 
     public static Tenant Create(Guid entraTenantId, string displayName, string defaultRedirectUri)
     {
-        return new Tenant
+        var entity = new Tenant
         {
             Id = Guid.NewGuid(),
             EntraTenantId = entraTenantId,
             DisplayName = displayName,
             DefaultRedirectUri = defaultRedirectUri,
             IsActive = true,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        entity.MarkCreated();
+
+        return entity;
     }
 
     public void Activate() => IsActive = true;

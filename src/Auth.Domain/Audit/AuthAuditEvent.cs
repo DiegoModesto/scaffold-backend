@@ -26,7 +26,7 @@ public sealed class AuthAuditEvent : Entity
         string detail)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        return new AuthAuditEvent
+        var entity = new AuthAuditEvent
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
@@ -36,7 +36,10 @@ public sealed class AuthAuditEvent : Entity
             UserAgent = userAgent,
             Detail = detail,
             OccurredAt = now,
-            CreatedAt = now,
         };
+
+        entity.MarkCreated(now);
+
+        return entity;
     }
 }

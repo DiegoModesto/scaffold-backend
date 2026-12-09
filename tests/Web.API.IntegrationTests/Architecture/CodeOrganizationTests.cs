@@ -27,6 +27,27 @@ public sealed partial class CodeOrganizationTests
         RegexOptions.Multiline)]
     private static partial Regex RecordDeclaration();
 
+    // A type named like a DTO that is declared as a plain class/struct escapes the record rules
+    // above (one per file, dedicated folder). This regex catches that shape.
+    [GeneratedRegex(
+        @"^[ \t]*(?:(?:public|internal|private|protected|file|sealed|abstract|static|partial|readonly)\s+)*(?<!record\s+)(?:class|struct)\s+(?<name>\w+(?:Response|Request|Dto|Summary|Ref))\b",
+        RegexOptions.Multiline)]
+    private static partial Regex DtoNamedClassOrStruct();
+
+    [Fact]
+    public void DtoNamedTypes_Should_BeRecords()
+    {
+        var violations = SourceFiles()
+            .SelectMany(file => DtoNamedClassOrStruct().Matches(File.ReadAllText(file))
+                .Select(m => $"{Relative(file)}: {m.Groups["name"].Value}"))
+            .ToList();
+
+        violations.ShouldBeEmpty(Explain(
+            "Tipos com sufixo de DTO (Response/Request/Dto/Summary/Ref) devem ser `sealed record`, " +
+            "um por arquivo, em pasta de DTO — nunca class/struct",
+            violations));
+    }
+
     [Fact]
     public void Records_Should_BeDeclaredOnePerFile_WithMatchingFileName()
     {

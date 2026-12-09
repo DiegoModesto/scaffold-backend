@@ -46,7 +46,7 @@ public sealed class RoleTests
     {
         Role role = Role.Create(Guid.NewGuid(), "Admin", "Admin");
 
-        role.Delete();
+        role.MarkDeleted();
 
         role.IsDeleted.ShouldBeTrue();
         role.DeletedAt.ShouldNotBeNull();

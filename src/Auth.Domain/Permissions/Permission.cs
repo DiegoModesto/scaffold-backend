@@ -14,12 +14,15 @@ public sealed class Permission : Entity
 
     public static Permission Create(string code, string description)
     {
-        return new Permission
+        var entity = new Permission
         {
             Id = Guid.NewGuid(),
             Code = code,
             Description = description,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        entity.MarkCreated();
+
+        return entity;
     }
 }

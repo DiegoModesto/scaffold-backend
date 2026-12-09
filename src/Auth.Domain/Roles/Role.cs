@@ -19,14 +19,17 @@ public sealed class Role : Entity
 
     public static Role Create(Guid tenantId, string name, string description)
     {
-        return new Role
+        var entity = new Role
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             Name = name,
             Description = description,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        entity.MarkCreated();
+
+        return entity;
     }
 
     public void AssignPermission(Guid permissionId) => _permissionIds.Add(permissionId);
@@ -37,11 +40,5 @@ public sealed class Role : Entity
     {
         Name = name;
         Description = description;
-    }
-
-    public void Delete()
-    {
-        IsDeleted = true;
-        DeletedAt = DateTimeOffset.UtcNow;
     }
 }

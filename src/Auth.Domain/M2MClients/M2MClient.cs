@@ -34,8 +34,9 @@ public sealed class M2MClient : Entity
             ClientSecretHash = clientSecretHash,
             DisplayName = displayName,
             IsActive = true,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        client.MarkCreated();
 
         foreach (string scope in allowedScopes)
         {

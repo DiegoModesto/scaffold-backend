@@ -26,7 +26,7 @@ public sealed class User : Entity
 
     public static User ProvisionFromEntra(Guid tenantId, Guid entraOid, string email, string displayName)
     {
-        return new User
+        var entity = new User
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
@@ -35,13 +35,16 @@ public sealed class User : Entity
             DisplayName = displayName,
             IsActive = true,
             IsPreProvisioned = false,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        entity.MarkCreated();
+
+        return entity;
     }
 
     public static User PreProvision(Guid tenantId, string email, string displayName)
     {
-        return new User
+        var entity = new User
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
@@ -50,8 +53,11 @@ public sealed class User : Entity
             DisplayName = displayName,
             IsActive = false,
             IsPreProvisioned = true,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        entity.MarkCreated();
+
+        return entity;
     }
 
     public void ActivateFromEntra(Guid entraOid, string displayName)

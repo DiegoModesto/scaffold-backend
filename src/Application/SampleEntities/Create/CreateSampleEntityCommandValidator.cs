@@ -1,3 +1,4 @@
+using Domain.SampleEntities;
 using FluentValidation;
 
 namespace Application.SampleEntities.Create;
@@ -8,9 +9,9 @@ internal sealed class CreateSampleEntityCommandValidator : AbstractValidator<Cre
     {
         RuleFor(c => c.Name)
             .NotEmpty()
-            .MaximumLength(200);
+            .MaximumLength(SampleEntityName.MaxLength);
 
         RuleFor(c => c.Description)
-            .MaximumLength(2000);
+            .MaximumLength(SampleEntity.DescriptionMaxLength);
     }
 }

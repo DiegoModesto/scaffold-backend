@@ -22,7 +22,7 @@ public sealed class DeleteGroupCommandHandler(IAuthDbContext db, ITenantContext 
             return Result.Failure(GroupErrors.NotFound(command.Id));
         }
 
-        group.Delete();
+        group.MarkDeleted();
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

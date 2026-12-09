@@ -34,7 +34,7 @@ public sealed class GroupTests
     {
         Group group = Group.Create(Guid.NewGuid(), "Eng", "Eng team");
 
-        group.Delete();
+        group.MarkDeleted();
 
         group.IsDeleted.ShouldBeTrue();
         group.DeletedAt.ShouldNotBeNull();

@@ -18,18 +18,19 @@ public sealed class CreateSampleEntityCommandHandler(
         Guid tenantId = userContext.TenantId
             ?? throw new InvalidOperationException("TenantId is required to create a SampleEntity.");
 
-        var entity = new SampleEntity
+        // The validator already produced an aggregated 400 for bad input; the value object still
+        // guards the invariant for callers that bypass it (jobs, seeders, other entrypoints).
+        Result<SampleEntityName> name = SampleEntityName.Create(command.Name);
+        if (name.IsFailure)
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Name = command.Name,
-            Description = command.Description,
-            CreatedAt = DateTimeOffset.UtcNow
-        };
+            return Result.Failure<Guid>(name.Error);
+        }
+
+        var entity = SampleEntity.Create(TenantId.From(tenantId), name.Value, command.Description);
 
         dbContext.SampleEntities.Add(entity);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return entity.Id;
+        return entity.Id.Value;
     }
 }

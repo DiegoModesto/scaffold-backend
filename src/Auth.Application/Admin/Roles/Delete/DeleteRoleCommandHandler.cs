@@ -22,7 +22,7 @@ public sealed class DeleteRoleCommandHandler(IAuthDbContext db, ITenantContext t
             return Result.Failure(RoleErrors.NotFound(command.Id));
         }
 
-        role.Delete();
+        role.MarkDeleted();
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
