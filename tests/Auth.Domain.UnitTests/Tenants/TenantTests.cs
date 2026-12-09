@@ -10,19 +10,19 @@ public sealed class TenantTests
     {
         Guid entraTenantId = Guid.NewGuid();
 
-        Tenant tenant = Tenant.Create(entraTenantId, "Acme Corp", "https://acme.local/signin-oidc");
+        Tenant tenant = Tenant.Create(EntraTenantId.From(entraTenantId), AuthTestValues.DisplayName("Acme Corp"), AuthTestValues.RedirectUri("https://acme.local/signin-oidc"));
 
-        tenant.Id.ShouldNotBe(Guid.Empty);
-        tenant.EntraTenantId.ShouldBe(entraTenantId);
-        tenant.DisplayName.ShouldBe("Acme Corp");
-        tenant.DefaultRedirectUri.ShouldBe("https://acme.local/signin-oidc");
+        tenant.Id.Value.ShouldNotBe(Guid.Empty);
+        tenant.EntraTenantId.Value.ShouldBe(entraTenantId);
+        tenant.DisplayName.Value.ShouldBe("Acme Corp");
+        tenant.DefaultRedirectUri.Value.ShouldBe("https://acme.local/signin-oidc");
         tenant.IsActive.ShouldBeTrue();
     }
 
     [Fact]
     public void Deactivate_ShouldFlipIsActiveToFalse()
     {
-        Tenant tenant = Tenant.Create(Guid.NewGuid(), "Acme Corp", "https://acme.local/signin-oidc");
+        Tenant tenant = Tenant.Create(EntraTenantId.From(Guid.NewGuid()), AuthTestValues.DisplayName("Acme Corp"), AuthTestValues.RedirectUri("https://acme.local/signin-oidc"));
 
         tenant.Deactivate();
 

@@ -1,7 +1,10 @@
+using Auth.Domain.Roles;
+using Auth.Domain.Users;
+
 namespace Auth.Infra.Database.Joins;
 
 internal sealed class UserRole
 {
-    public Guid UserId { get; init; }
-    public Guid RoleId { get; init; }
+    public UserId UserId { get; init; }
+    public RoleId RoleId { get; init; }
 }

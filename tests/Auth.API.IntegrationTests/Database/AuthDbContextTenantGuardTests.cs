@@ -2,6 +2,7 @@ using Auth.Application.Abstractions.Tenancy;
 using Auth.Domain.Roles;
 using Auth.Infra.Database;
 using Microsoft.EntityFrameworkCore;
+using SharedKernel;
 using Shouldly;
 
 namespace Auth.API.IntegrationTests.Database;
@@ -16,7 +17,7 @@ public class AuthDbContextTenantGuardTests
 {
     private sealed class FixedTenantContext(Guid tenantId) : ITenantContext
     {
-        public Guid TenantId { get; } = tenantId;
+        public TenantId TenantId { get; } = TenantId.From(tenantId);
 
         public bool HasTenant => true;
     }
@@ -32,7 +33,7 @@ public class AuthDbContextTenantGuardTests
     public async Task SaveChanges_Should_Throw_WhenEntityBelongsToAnotherTenant()
     {
         await using AuthDbContext context = CreateContext(Guid.NewGuid());
-        context.Roles.Add(Role.Create(Guid.NewGuid(), "auditor", "Read-only access"));
+        context.Roles.Add(Role.Create(TenantId.New(), AuthTestValues.RoleName("auditor"), "Read-only access"));
 
         var exception = await Should.ThrowAsync<InvalidOperationException>(
             () => context.SaveChangesAsync(CancellationToken.None));
@@ -45,7 +46,7 @@ public class AuthDbContextTenantGuardTests
     {
         Guid ambientTenant = Guid.NewGuid();
         await using AuthDbContext context = CreateContext(ambientTenant);
-        context.Roles.Add(Role.Create(ambientTenant, "auditor", "Read-only access"));
+        context.Roles.Add(Role.Create(TenantId.From(ambientTenant), AuthTestValues.RoleName("auditor"), "Read-only access"));
 
         await context.SaveChangesAsync(CancellationToken.None);
 

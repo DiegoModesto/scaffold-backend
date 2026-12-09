@@ -8,7 +8,13 @@ public static class RoleErrors
         "Role.NameAlreadyTaken",
         "A role with the same name already exists in this tenant.");
 
-    public static Error NotFound(Guid id) => Error.NotFound(
+    public static readonly Error NameRequired = Error.Validation("Role.NameRequired", "Role name is required.");
+
+    public static readonly Error NameTooLong = Error.Validation(
+        "Role.NameTooLong",
+        $"Role name must be at most {RoleName.MaxLength} characters.");
+
+    public static Error NotFound(RoleId id) => Error.NotFound(
         "Role.NotFound",
         $"The role with id '{id}' was not found.");
 }

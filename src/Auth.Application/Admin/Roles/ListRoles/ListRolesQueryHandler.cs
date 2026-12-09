@@ -19,23 +19,23 @@ public sealed class ListRolesQueryHandler(IAuthDbContext db, ITenantContext tena
     {
         int page = query.Page < 1 ? 1 : query.Page;
         int pageSize = query.PageSize is < 1 or > 200 ? 50 : query.PageSize;
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
 
         IQueryable<Role> q = db.Roles.Where(r => r.TenantId == tenantId && !r.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             string s = query.Search.Trim();
-            q = q.Where(r => r.Name.Contains(s) || r.Description.Contains(s));
+            q = q.Where(r => ((string)r.Name).Contains(s) || r.Description.Contains(s));
         }
 
         int total = await q.CountAsync(cancellationToken);
 
         List<RoleSummary> items = await q
-            .OrderBy(r => r.Name)
+            .OrderBy(r => (string)r.Name)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(r => new RoleSummary(r.Id, r.Name, r.Description))
+            .Select(r => new RoleSummary(r.Id.Value, r.Name.Value, r.Description))
             .ToListAsync(cancellationToken);
 
         return new PagedResponse<RoleSummary>(items, page, pageSize, total);

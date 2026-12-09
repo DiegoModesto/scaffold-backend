@@ -22,7 +22,7 @@ public sealed class AuditEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListAudit_WithoutPermission_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "audit-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "audit-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId);
         HttpResponseMessage response = await http.GetAsync("/admin/audit/");
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -31,7 +31,7 @@ public sealed class AuditEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListAudit_WithAuditReadPermission_Returns200()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "audit-200")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "audit-200")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.AuditRead);
         HttpResponseMessage response = await http.GetAsync("/admin/audit/");
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -40,7 +40,7 @@ public sealed class AuditEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListAudit_WithUsersReadPermission_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "audit-403-other")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "audit-403-other")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.UsersRead);
         HttpResponseMessage response = await http.GetAsync("/admin/audit/");
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);

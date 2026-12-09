@@ -1,3 +1,4 @@
+using Auth.Domain.Common;
 using Auth.Domain.Tenants;
 
 using Microsoft.EntityFrameworkCore;
@@ -16,8 +17,8 @@ internal sealed class TenantConfiguration : AbstractAuthConfiguration<Tenant>
 
         builder.HasIndex(t => t.EntraTenantId).IsUnique();
 
-        builder.Property(t => t.DisplayName).HasMaxLength(200).IsRequired();
-        builder.Property(t => t.DefaultRedirectUri).HasMaxLength(2000).IsRequired();
+        builder.Property(t => t.DisplayName).HasMaxLength(DisplayName.MaxLength).IsRequired();
+        builder.Property(t => t.DefaultRedirectUri).HasMaxLength(RedirectUri.MaxLength).IsRequired();
         builder.Property(t => t.IsActive).IsRequired();
     }
 }

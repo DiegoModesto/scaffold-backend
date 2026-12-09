@@ -2,6 +2,7 @@ using Auth.Application.Abstractions.Data;
 using Auth.Application.Abstractions.Messaging;
 using Auth.Application.Abstractions.Tenancy;
 using Auth.Application.Admin.Roles.Dtos;
+using Auth.Domain.Permissions;
 using Auth.Domain.Roles;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -15,22 +16,23 @@ public sealed class GetRoleByIdQueryHandler(IAuthDbContext db, ITenantContext te
         GetRoleByIdQuery query,
         CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var roleId = RoleId.From(query.Id);
         Role? role = await db.Roles.FirstOrDefaultAsync(
-            r => r.Id == query.Id && r.TenantId == tenantId && !r.IsDeleted,
+            r => r.Id == roleId && r.TenantId == tenantId && !r.IsDeleted,
             cancellationToken);
 
         if (role is null)
         {
-            return Result.Failure<RoleDetailResponse>(RoleErrors.NotFound(query.Id));
+            return Result.Failure<RoleDetailResponse>(RoleErrors.NotFound(roleId));
         }
 
-        Guid[] permissionIds = [.. role.PermissionIds];
+        PermissionId[] permissionIds = [.. role.PermissionIds];
         List<RolePermissionRef> permissions = await db.Permissions
             .Where(p => permissionIds.Contains(p.Id))
-            .Select(p => new RolePermissionRef(p.Id, p.Code, p.Description))
+            .Select(p => new RolePermissionRef(p.Id.Value, p.Code.Value, p.Description))
             .ToListAsync(cancellationToken);
 
-        return new RoleDetailResponse(role.Id, role.Name, role.Description, permissions);
+        return new RoleDetailResponse(role.Id.Value, role.Name.Value, role.Description, permissions);
     }
 }

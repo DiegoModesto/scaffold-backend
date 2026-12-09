@@ -12,14 +12,15 @@ public sealed class DeleteRoleCommandHandler(IAuthDbContext db, ITenantContext t
 {
     public async Task<Result> Handle(DeleteRoleCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var roleId = RoleId.From(command.Id);
         Role? role = await db.Roles.FirstOrDefaultAsync(
-            r => r.Id == command.Id && r.TenantId == tenantId && !r.IsDeleted,
+            r => r.Id == roleId && r.TenantId == tenantId && !r.IsDeleted,
             cancellationToken);
 
         if (role is null)
         {
-            return Result.Failure(RoleErrors.NotFound(command.Id));
+            return Result.Failure(RoleErrors.NotFound(roleId));
         }
 
         role.MarkDeleted();

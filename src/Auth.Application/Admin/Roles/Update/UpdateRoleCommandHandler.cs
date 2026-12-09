@@ -12,20 +12,28 @@ public sealed class UpdateRoleCommandHandler(IAuthDbContext db, ITenantContext t
 {
     public async Task<Result> Handle(UpdateRoleCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var roleId = RoleId.From(command.Id);
+
+        Result<RoleName> name = RoleName.Create(command.Name);
+        if (name.IsFailure)
+        {
+            return Result.Failure(name.Error);
+        }
+
         Role? role = await db.Roles.FirstOrDefaultAsync(
-            r => r.Id == command.Id && r.TenantId == tenantId && !r.IsDeleted,
+            r => r.Id == roleId && r.TenantId == tenantId && !r.IsDeleted,
             cancellationToken);
 
         if (role is null)
         {
-            return Result.Failure(RoleErrors.NotFound(command.Id));
+            return Result.Failure(RoleErrors.NotFound(roleId));
         }
 
-        if (role.Name != command.Name)
+        if (role.Name != name.Value)
         {
             bool taken = await db.Roles.AnyAsync(
-                r => r.TenantId == tenantId && r.Name == command.Name && r.Id != command.Id && !r.IsDeleted,
+                r => r.TenantId == tenantId && r.Name == name.Value && r.Id != roleId && !r.IsDeleted,
                 cancellationToken);
             if (taken)
             {
@@ -33,7 +41,7 @@ public sealed class UpdateRoleCommandHandler(IAuthDbContext db, ITenantContext t
             }
         }
 
-        role.UpdateDetails(command.Name, command.Description);
+        role.UpdateDetails(name.Value, command.Description);
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

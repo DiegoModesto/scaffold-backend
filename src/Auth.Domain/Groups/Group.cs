@@ -1,50 +1,57 @@
+using Auth.Domain.Roles;
 using SharedKernel;
 
 namespace Auth.Domain.Groups;
 
-public sealed class Group : Entity
+public sealed class Group : Entity, ITenantOwned
 {
-    private readonly HashSet<Guid> _roleIds = [];
+    public const int DescriptionMaxLength = 2000;
+
+    private readonly HashSet<RoleId> _roleIds = [];
 
     private Group()
     {
     }
 
-    public Guid Id { get; private set; }
-    public Guid TenantId { get; private set; }
-    public string Name { get; private set; } = string.Empty;
+    public GroupId Id { get; private set; }
+
+    public TenantId TenantId { get; private set; }
+
+    public GroupName Name { get; private set; } = null!;
+
     public string Description { get; private set; } = string.Empty;
-    public Guid? EntraGroupId { get; private set; }
 
-    public IReadOnlyCollection<Guid> RoleIds => _roleIds;
+    public EntraGroupId? EntraGroupId { get; private set; }
 
-    public static Group Create(Guid tenantId, string name, string description)
+    public IReadOnlyCollection<RoleId> RoleIds => _roleIds;
+
+    public static Group Create(TenantId tenantId, GroupName name, string description)
     {
-        var entity = new Group
+        var group = new Group
         {
-            Id = Guid.NewGuid(),
+            Id = GroupId.New(),
             TenantId = tenantId,
             Name = name,
             Description = description,
         };
 
-        entity.MarkCreated();
+        group.MarkCreated();
 
-        return entity;
+        return group;
     }
 
-    public void LinkEntraGroup(Guid entraGroupId) => EntraGroupId = entraGroupId;
+    public void LinkEntraGroup(EntraGroupId entraGroupId) => EntraGroupId = entraGroupId;
 
     public void UnlinkEntraGroup() => EntraGroupId = null;
 
-    public void UpdateDetails(string name, string description, Guid? entraGroupId)
+    public void UpdateDetails(GroupName name, string description, EntraGroupId? entraGroupId)
     {
         Name = name;
         Description = description;
         EntraGroupId = entraGroupId;
     }
 
-    public void AssignRole(Guid roleId) => _roleIds.Add(roleId);
+    public void AssignRole(RoleId roleId) => _roleIds.Add(roleId);
 
-    public void RevokeRole(Guid roleId) => _roleIds.Remove(roleId);
+    public void RevokeRole(RoleId roleId) => _roleIds.Remove(roleId);
 }

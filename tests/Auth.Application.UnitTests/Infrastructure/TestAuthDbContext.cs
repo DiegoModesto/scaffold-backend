@@ -8,6 +8,7 @@ using Auth.Domain.Roles;
 using Auth.Domain.Tenants;
 using Auth.Domain.Users;
 using Auth.Infra.Database;
+using Infra.Database.Conventions;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
@@ -42,6 +43,10 @@ public sealed class TestAuthDbContext(DbContextOptions<TestAuthDbContext> option
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AuthDbContext).Assembly);
     }
 
+    // Same value-object converters as AuthDbContext, or EF would try to map VOs as entities.
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.MapValueObjects(typeof(User).Assembly, typeof(TenantId).Assembly);
+
     public static TestAuthDbContext Create() =>
         new(new DbContextOptionsBuilder<TestAuthDbContext>()
             .UseInMemoryDatabase($"auth-{Guid.NewGuid()}")
@@ -62,6 +67,6 @@ public sealed class TestAuthDbContext(DbContextOptions<TestAuthDbContext> option
     private sealed class NoTenantContext : ITenantContext
     {
         public bool HasTenant => false;
-        public Guid TenantId => throw new InvalidOperationException("No tenant scope in tests.");
+        public TenantId TenantId => throw new InvalidOperationException("No tenant scope in tests.");
     }
 }

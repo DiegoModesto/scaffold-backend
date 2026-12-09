@@ -3,15 +3,16 @@ using Auth.Application.NetSuite.InitiateSso;
 using Auth.Application.UnitTests.Infrastructure;
 using Auth.Domain.Users;
 using Moq;
+using SharedKernel;
 using Shouldly;
 
 namespace Auth.Application.UnitTests.NetSuite.InitiateSso;
 
 public sealed class InitiateNetSuiteSsoCommandHandlerTests
 {
-    private static readonly Guid TenantId = Guid.NewGuid();
+    private static readonly Guid TestTenantId = Guid.NewGuid();
 
-    private static StubTenantContext Tenant() => new(TenantId);
+    private static StubTenantContext Tenant() => new(TestTenantId);
 
     private static (TestAuthDbContext ctx, Mock<INetSuiteSamlSigner> signer)
         BuildDeps()
@@ -23,7 +24,7 @@ public sealed class InitiateNetSuiteSsoCommandHandlerTests
 
     private static User Activate(User u)
     {
-        u.ActivateFromEntra(Guid.NewGuid(), u.DisplayName);
+        u.ActivateFromEntra(EntraObjectId.From(Guid.NewGuid()), u.DisplayName);
         return u;
     }
 
@@ -32,19 +33,19 @@ public sealed class InitiateNetSuiteSsoCommandHandlerTests
     {
         (TestAuthDbContext ctx, Mock<INetSuiteSamlSigner> signer) = BuildDeps();
 
-        User user = Activate(User.PreProvision(TenantId, "alice@example.com", "Alice"));
-        user.SetNetSuiteEmail("alice@netsuite.example");
+        User user = Activate(User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice")));
+        user.SetNetSuiteEmail(AuthTestValues.Email("alice@netsuite.example"));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var stub = new SignedNetSuiteAssertion("https://acs", "BASE64", "rs");
-        signer.Setup(s => s.Sign("alice@netsuite.example", user.Id, "rs"))
+        signer.Setup(s => s.Sign("alice@netsuite.example", user.Id.Value, "rs"))
             .Returns(stub);
 
         var handler = new InitiateNetSuiteSsoCommandHandler(ctx, signer.Object, Tenant());
 
         var result = await handler.Handle(
-            new InitiateNetSuiteSsoCommand(user.Id, "rs"),
+            new InitiateNetSuiteSsoCommand(user.Id.Value, "rs"),
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
@@ -73,15 +74,15 @@ public sealed class InitiateNetSuiteSsoCommandHandlerTests
         (TestAuthDbContext ctx, Mock<INetSuiteSamlSigner> signer) = BuildDeps();
 
         // PreProvision creates IsActive=false
-        User user = User.PreProvision(TenantId, "bob@example.com", "Bob");
-        user.SetNetSuiteEmail("bob@netsuite.example");
+        User user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("bob@example.com"), AuthTestValues.DisplayName("Bob"));
+        user.SetNetSuiteEmail(AuthTestValues.Email("bob@netsuite.example"));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var handler = new InitiateNetSuiteSsoCommandHandler(ctx, signer.Object, Tenant());
 
         var result = await handler.Handle(
-            new InitiateNetSuiteSsoCommand(user.Id, null),
+            new InitiateNetSuiteSsoCommand(user.Id.Value, null),
             CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();
@@ -93,7 +94,7 @@ public sealed class InitiateNetSuiteSsoCommandHandlerTests
     {
         (TestAuthDbContext ctx, Mock<INetSuiteSamlSigner> signer) = BuildDeps();
 
-        User user = Activate(User.PreProvision(TenantId, "carol@example.com", "Carol"));
+        User user = Activate(User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("carol@example.com"), AuthTestValues.DisplayName("Carol")));
         // No NetSuite email set
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
@@ -101,7 +102,7 @@ public sealed class InitiateNetSuiteSsoCommandHandlerTests
         var handler = new InitiateNetSuiteSsoCommandHandler(ctx, signer.Object, Tenant());
 
         var result = await handler.Handle(
-            new InitiateNetSuiteSsoCommand(user.Id, null),
+            new InitiateNetSuiteSsoCommand(user.Id.Value, null),
             CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();
@@ -114,16 +115,16 @@ public sealed class InitiateNetSuiteSsoCommandHandlerTests
         (TestAuthDbContext ctx, Mock<INetSuiteSamlSigner> signer) = BuildDeps();
 
         Guid otherTenantId = Guid.NewGuid();
-        User user = Activate(User.PreProvision(otherTenantId, "eve@example.com", "Eve"));
-        user.SetNetSuiteEmail("eve@netsuite.example");
+        User user = Activate(User.PreProvision(TenantId.From(otherTenantId), AuthTestValues.Email("eve@example.com"), AuthTestValues.DisplayName("Eve")));
+        user.SetNetSuiteEmail(AuthTestValues.Email("eve@netsuite.example"));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
-        // Current tenant context is TenantId — not otherTenantId.
+        // Current tenant context is TestTenantId — not otherTenantId.
         var handler = new InitiateNetSuiteSsoCommandHandler(ctx, signer.Object, Tenant());
 
         var result = await handler.Handle(
-            new InitiateNetSuiteSsoCommand(user.Id, null),
+            new InitiateNetSuiteSsoCommand(user.Id.Value, null),
             CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();

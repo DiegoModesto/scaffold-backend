@@ -4,6 +4,7 @@ using Auth.Domain.Roles;
 using Auth.Domain.Users;
 using Auth.Infra.Database;
 using Microsoft.EntityFrameworkCore;
+using SharedKernel;
 using Shouldly;
 
 namespace Auth.Application.UnitTests.Infrastructure;
@@ -58,11 +59,11 @@ public sealed class AuthDbContextModelTests
         await using AuthDbContext db = NewContext();
         Guid tenantId = Guid.NewGuid();
 
-        Role roleA = Role.Create(tenantId, "A", "A");
-        Role roleB = Role.Create(tenantId, "B", "B");
+        Role roleA = Role.Create(TenantId.From(tenantId), AuthTestValues.RoleName("A"), "A");
+        Role roleB = Role.Create(TenantId.From(tenantId), AuthTestValues.RoleName("B"), "B");
         db.Roles.AddRange(roleA, roleB);
 
-        User user = User.ProvisionFromEntra(tenantId, Guid.NewGuid(), "a@b.com", "A");
+        User user = User.ProvisionFromEntra(TenantId.From(tenantId), EntraObjectId.From(Guid.NewGuid()), AuthTestValues.Email("a@b.com"), AuthTestValues.DisplayName("A"));
         user.AssignRole(roleA.Id);
         user.AssignRole(roleB.Id);
         db.Users.Add(user);

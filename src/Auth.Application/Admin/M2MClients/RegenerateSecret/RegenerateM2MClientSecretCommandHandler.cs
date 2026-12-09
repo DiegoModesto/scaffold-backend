@@ -21,15 +21,16 @@ public sealed class RegenerateM2MClientSecretCommandHandler(
         RegenerateM2MClientSecretCommand command,
         CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var clientId = M2MClientId.From(command.Id);
 
         M2MClient? client = await db.M2MClients.FirstOrDefaultAsync(
-            c => c.Id == command.Id && c.TenantId == tenantId && !c.IsDeleted,
+            c => c.Id == clientId && c.TenantId == tenantId && !c.IsDeleted,
             cancellationToken);
 
         if (client is null)
         {
-            return Result.Failure<string>(M2MClientErrors.NotFound(command.Id));
+            return Result.Failure<string>(M2MClientErrors.NotFound(clientId));
         }
 
         string plaintextSecret = SecretGenerator.Generate();
@@ -37,7 +38,7 @@ public sealed class RegenerateM2MClientSecretCommandHandler(
         await db.SaveChangesAsync(cancellationToken);
 
         // Update OpenIddict mirror so old tokens stop and new clients use the new secret.
-        object? app = await openIddictApps.FindByClientIdAsync(client.ClientId, cancellationToken);
+        object? app = await openIddictApps.FindByClientIdAsync(client.ClientId.Value, cancellationToken);
         if (app is not null)
         {
             var descriptor = new OpenIddictApplicationDescriptor();

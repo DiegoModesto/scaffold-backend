@@ -3,6 +3,7 @@ using Auth.Application.Abstractions.Messaging;
 using Auth.Application.Abstractions.Tenancy;
 using Auth.Application.Admin.Groups.Dtos;
 using Auth.Domain.Groups;
+using Auth.Domain.Roles;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
@@ -15,22 +16,28 @@ public sealed class GetGroupByIdQueryHandler(IAuthDbContext db, ITenantContext t
         GetGroupByIdQuery query,
         CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var groupId = GroupId.From(query.Id);
         Group? group = await db.Groups.FirstOrDefaultAsync(
-            g => g.Id == query.Id && g.TenantId == tenantId && !g.IsDeleted,
+            g => g.Id == groupId && g.TenantId == tenantId && !g.IsDeleted,
             cancellationToken);
 
         if (group is null)
         {
-            return Result.Failure<GroupDetailResponse>(GroupErrors.NotFound(query.Id));
+            return Result.Failure<GroupDetailResponse>(GroupErrors.NotFound(groupId));
         }
 
-        Guid[] roleIds = [.. group.RoleIds];
+        RoleId[] roleIds = [.. group.RoleIds];
         List<GroupRoleRef> roles = await db.Roles
             .Where(r => roleIds.Contains(r.Id) && r.TenantId == tenantId && !r.IsDeleted)
-            .Select(r => new GroupRoleRef(r.Id, r.Name))
+            .Select(r => new GroupRoleRef(r.Id.Value, r.Name.Value))
             .ToListAsync(cancellationToken);
 
-        return new GroupDetailResponse(group.Id, group.Name, group.Description, group.EntraGroupId, roles);
+        return new GroupDetailResponse(
+            group.Id.Value,
+            group.Name.Value,
+            group.Description,
+            group.EntraGroupId?.Value,
+            roles);
     }
 }

@@ -1,6 +1,7 @@
 using Auth.Application.Abstractions.Data;
 using Auth.Application.Abstractions.Messaging;
 using Auth.Application.Abstractions.Tenancy;
+using Auth.Domain.Groups;
 using Auth.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -12,17 +13,18 @@ public sealed class RemoveUserFromGroupCommandHandler(IAuthDbContext db, ITenant
 {
     public async Task<Result> Handle(RemoveUserFromGroupCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var userId = UserId.From(command.UserId);
         User? user = await db.Users.FirstOrDefaultAsync(
-            u => u.Id == command.UserId && u.TenantId == tenantId && !u.IsDeleted,
+            u => u.Id == userId && u.TenantId == tenantId && !u.IsDeleted,
             cancellationToken);
 
         if (user is null)
         {
-            return Result.Failure(UserErrors.NotFound(command.UserId));
+            return Result.Failure(UserErrors.NotFound(userId));
         }
 
-        user.RemoveFromGroup(command.GroupId);
+        user.RemoveFromGroup(GroupId.From(command.GroupId));
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

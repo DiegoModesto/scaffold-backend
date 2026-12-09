@@ -8,10 +8,13 @@ using Auth.Application.Abstractions.Messaging;
 using Auth.Application.M2MClients.Authenticate;
 using Auth.Application.M2MClients.Dtos;
 using Auth.Domain.Audit;
+using Auth.Domain.Permissions;
+using Auth.Domain.Users;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
+using SharedKernel;
 
 namespace Auth.API.Endpoints.Token;
 
@@ -56,7 +59,7 @@ internal sealed class TokenEndpoint : IEndpoint
                  && Guid.TryParse(tenantStr, out Guid tenantId)
                  && info.Principal.Identity is ClaimsIdentity ci)
                 {
-                    var permsR = await permissions.ResolveAsync(tenantId, userId, ct);
+                    var permsR = await permissions.ResolveAsync(TenantId.From(tenantId), UserId.From(userId), ct);
                     if (permsR.IsSuccess)
                     {
                         Claim[] oldPerms = ci.FindAll("permission").ToArray();
@@ -65,9 +68,9 @@ internal sealed class TokenEndpoint : IEndpoint
                             ci.RemoveClaim(p);
                         }
 
-                        foreach (string p in permsR.Value)
+                        foreach (PermissionCode p in permsR.Value)
                         {
-                            var c = new Claim("permission", p);
+                            var c = new Claim("permission", p.Value);
                             c.SetDestinations(
                                 OpenIddictConstants.Destinations.AccessToken,
                                 OpenIddictConstants.Destinations.IdentityToken);
@@ -125,7 +128,7 @@ internal sealed class TokenEndpoint : IEndpoint
             string ip = Truncate(http.Connection.RemoteIpAddress?.ToString() ?? string.Empty, MaxIpLength);
             string userAgent = Truncate(http.Request.Headers.UserAgent.ToString(), MaxUserAgentLength);
             db.AuditEvents.Add(AuthAuditEvent.Record(
-                clientR.Value.TenantId,
+                TenantId.From(clientR.Value.TenantId),
                 userId: null,
                 AuthAuditEventType.M2MTokenIssued,
                 ip,

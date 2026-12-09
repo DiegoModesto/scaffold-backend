@@ -23,7 +23,7 @@ public sealed class RolesEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListRoles_WithoutPermission_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "roles-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "roles-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId);
         HttpResponseMessage response = await http.GetAsync("/admin/roles/");
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -32,7 +32,7 @@ public sealed class RolesEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListRoles_WithRolesReadPermission_Returns200()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "roles-list")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "roles-list")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.RolesRead);
         HttpResponseMessage response = await http.GetAsync("/admin/roles/");
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -41,7 +41,7 @@ public sealed class RolesEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task CreateRole_WithRolesWritePermission_Returns201()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "roles-create")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "roles-create")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.RolesWrite);
 
         HttpResponseMessage response = await http.PostAsJsonAsync(
@@ -54,7 +54,7 @@ public sealed class RolesEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task CreateRole_WithReadOnly_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "roles-create-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "roles-create-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.RolesRead);
 
         HttpResponseMessage response = await http.PostAsJsonAsync(

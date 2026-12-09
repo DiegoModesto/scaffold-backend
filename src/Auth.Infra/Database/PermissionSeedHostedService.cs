@@ -24,14 +24,17 @@ internal sealed class PermissionSeedHostedService(
         using IServiceScope scope = scopeFactory.CreateScope();
         IAuthDbContext db = scope.ServiceProvider.GetRequiredService<IAuthDbContext>();
 
-        List<string> existingCodes = await db.Permissions
+        List<PermissionCode> existingCodes = await db.Permissions
             .Select(p => p.Code)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        var existingSet = existingCodes.ToHashSet(StringComparer.Ordinal);
+        HashSet<PermissionCode> existingSet = [.. existingCodes];
 
+        // PermissionCodes.All is a compile-time catalogue: a code that fails PermissionCode.Create
+        // is a bug in that list, so it should stop startup rather than be skipped silently.
         List<Permission> toAdd = PermissionCodes.All
+            .Select(p => (Code: PermissionCode.Create(p.Code).Value, p.Description))
             .Where(p => !existingSet.Contains(p.Code))
             .Select(p => Permission.Create(p.Code, p.Description))
             .ToList();

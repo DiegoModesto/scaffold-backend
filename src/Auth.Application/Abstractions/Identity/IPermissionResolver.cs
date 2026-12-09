@@ -1,11 +1,13 @@
+using Auth.Domain.Permissions;
+using Auth.Domain.Users;
 using SharedKernel;
 
 namespace Auth.Application.Abstractions.Identity;
 
 public interface IPermissionResolver
 {
-    Task<Result<IReadOnlyCollection<string>>> ResolveAsync(
-        Guid tenantId,
-        Guid userId,
+    Task<Result<IReadOnlyCollection<PermissionCode>>> ResolveAsync(
+        TenantId tenantId,
+        UserId userId,
         CancellationToken cancellationToken);
 }

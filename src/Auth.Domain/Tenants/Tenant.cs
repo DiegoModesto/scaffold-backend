@@ -1,3 +1,4 @@
+using Auth.Domain.Common;
 using SharedKernel;
 
 namespace Auth.Domain.Tenants;
@@ -8,26 +9,30 @@ public sealed class Tenant : Entity
     {
     }
 
-    public Guid Id { get; private set; }
-    public Guid EntraTenantId { get; private set; }
-    public string DisplayName { get; private set; } = string.Empty;
-    public string DefaultRedirectUri { get; private set; } = string.Empty;
+    public TenantId Id { get; private set; }
+
+    public EntraTenantId EntraTenantId { get; private set; }
+
+    public DisplayName DisplayName { get; private set; } = null!;
+
+    public RedirectUri DefaultRedirectUri { get; private set; } = null!;
+
     public bool IsActive { get; private set; }
 
-    public static Tenant Create(Guid entraTenantId, string displayName, string defaultRedirectUri)
+    public static Tenant Create(EntraTenantId entraTenantId, DisplayName displayName, RedirectUri defaultRedirectUri)
     {
-        var entity = new Tenant
+        var tenant = new Tenant
         {
-            Id = Guid.NewGuid(),
+            Id = TenantId.New(),
             EntraTenantId = entraTenantId,
             DisplayName = displayName,
             DefaultRedirectUri = defaultRedirectUri,
             IsActive = true,
         };
 
-        entity.MarkCreated();
+        tenant.MarkCreated();
 
-        return entity;
+        return tenant;
     }
 
     public void Activate() => IsActive = true;

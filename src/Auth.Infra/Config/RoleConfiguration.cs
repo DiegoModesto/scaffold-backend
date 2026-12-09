@@ -16,8 +16,8 @@ internal sealed class RoleConfiguration : AbstractAuthConfiguration<Role>
         builder.HasKey(r => r.Id);
 
         builder.Property(r => r.TenantId).IsRequired();
-        builder.Property(r => r.Name).HasMaxLength(200).IsRequired();
-        builder.Property(r => r.Description).HasMaxLength(2000).IsRequired();
+        builder.Property(r => r.Name).HasMaxLength(RoleName.MaxLength).IsRequired();
+        builder.Property(r => r.Description).HasMaxLength(Role.DescriptionMaxLength).IsRequired();
 
         builder.HasIndex(r => new { r.TenantId, r.Name }).IsUnique();
 

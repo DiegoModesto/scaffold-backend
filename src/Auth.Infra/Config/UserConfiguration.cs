@@ -1,3 +1,4 @@
+using Auth.Domain.Common;
 using Auth.Domain.Users;
 
 using Microsoft.EntityFrameworkCore;
@@ -16,9 +17,9 @@ internal sealed class UserConfiguration : AbstractAuthConfiguration<User>
         builder.HasKey(u => u.Id);
 
         builder.Property(u => u.TenantId).IsRequired();
-        builder.Property(u => u.Email).HasMaxLength(320).IsRequired();
-        builder.Property(u => u.DisplayName).HasMaxLength(200).IsRequired();
-        builder.Property(u => u.NetSuiteEmail).HasMaxLength(320);
+        builder.Property(u => u.Email).HasMaxLength(Email.MaxLength).IsRequired();
+        builder.Property(u => u.DisplayName).HasMaxLength(DisplayName.MaxLength).IsRequired();
+        builder.Property(u => u.NetSuiteEmail).HasMaxLength(Email.MaxLength);
         builder.Property(u => u.IsActive).IsRequired();
         builder.Property(u => u.IsPreProvisioned).IsRequired();
 

@@ -1,5 +1,6 @@
 using Auth.Application.Abstractions.Identity;
 using Auth.Application.Users.GetEffectivePermissions;
+using Auth.Domain.Permissions;
 using Auth.Domain.Users;
 using Moq;
 using SharedKernel;
@@ -14,11 +15,12 @@ public sealed class GetEffectivePermissionsQueryHandlerTests
     {
         Guid tenantId = Guid.NewGuid();
         Guid userId = Guid.NewGuid();
-        IReadOnlyCollection<string> codes = new[] { "orders.read", "orders.write" };
+        IReadOnlyCollection<PermissionCode> codes =
+            [AuthTestValues.PermissionCode("orders.read"), AuthTestValues.PermissionCode("orders.write")];
 
         var resolver = new Mock<IPermissionResolver>(MockBehavior.Strict);
         resolver
-            .Setup(r => r.ResolveAsync(tenantId, userId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.ResolveAsync(TenantId.From(tenantId), UserId.From(userId), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result.Success(codes));
 
         var handler = new GetEffectivePermissionsQueryHandler(resolver.Object);
@@ -28,7 +30,7 @@ public sealed class GetEffectivePermissionsQueryHandlerTests
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.ShouldBe(codes);
+        result.Value.ShouldBe(["orders.read", "orders.write"]);
         resolver.VerifyAll();
     }
 
@@ -40,8 +42,8 @@ public sealed class GetEffectivePermissionsQueryHandlerTests
 
         var resolver = new Mock<IPermissionResolver>(MockBehavior.Strict);
         resolver
-            .Setup(r => r.ResolveAsync(tenantId, userId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result.Failure<IReadOnlyCollection<string>>(UserErrors.NotFound(userId)));
+            .Setup(r => r.ResolveAsync(TenantId.From(tenantId), UserId.From(userId), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Failure<IReadOnlyCollection<PermissionCode>>(UserErrors.NotFound(UserId.From(userId))));
 
         var handler = new GetEffectivePermissionsQueryHandler(resolver.Object);
 

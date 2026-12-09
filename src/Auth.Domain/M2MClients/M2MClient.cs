@@ -1,8 +1,9 @@
+using Auth.Domain.Common;
 using SharedKernel;
 
 namespace Auth.Domain.M2MClients;
 
-public sealed class M2MClient : Entity
+public sealed class M2MClient : Entity, ITenantOwned
 {
     private readonly List<string> _allowedScopes = [];
 
@@ -10,25 +11,33 @@ public sealed class M2MClient : Entity
     {
     }
 
-    public Guid Id { get; private set; }
-    public Guid TenantId { get; private set; }
-    public string ClientId { get; private set; } = string.Empty;
-    public string ClientSecretHash { get; private set; } = string.Empty;
-    public string DisplayName { get; private set; } = string.Empty;
+    public M2MClientId Id { get; private set; }
+
+    public TenantId TenantId { get; private set; }
+
+    public ClientId ClientId { get; private set; } = null!;
+
+    public ClientSecretHash ClientSecretHash { get; private set; } = null!;
+
+    public DisplayName DisplayName { get; private set; } = null!;
+
     public bool IsActive { get; private set; }
 
+    // OAuth scope strings, persisted as a primitive collection. Allowlisted in
+    // ArchitectureTests: a Scope value object would need an element converter on a
+    // backing-field collection for no invariant beyond "non-empty".
     public IReadOnlyCollection<string> AllowedScopes => _allowedScopes;
 
     public static M2MClient Register(
-        Guid tenantId,
-        string clientId,
-        string clientSecretHash,
-        string displayName,
+        TenantId tenantId,
+        ClientId clientId,
+        ClientSecretHash clientSecretHash,
+        DisplayName displayName,
         IEnumerable<string> allowedScopes)
     {
         var client = new M2MClient
         {
-            Id = Guid.NewGuid(),
+            Id = M2MClientId.New(),
             TenantId = tenantId,
             ClientId = clientId,
             ClientSecretHash = clientSecretHash,
@@ -36,17 +45,13 @@ public sealed class M2MClient : Entity
             IsActive = true,
         };
 
+        client._allowedScopes.AddRange(allowedScopes);
         client.MarkCreated();
-
-        foreach (string scope in allowedScopes)
-        {
-            client._allowedScopes.Add(scope);
-        }
 
         return client;
     }
 
     public void Deactivate() => IsActive = false;
 
-    public void RotateSecret(string newHash) => ClientSecretHash = newHash;
+    public void RotateSecret(ClientSecretHash newHash) => ClientSecretHash = newHash;
 }

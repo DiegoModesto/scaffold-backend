@@ -8,7 +8,13 @@ public static class GroupErrors
         "Group.NameAlreadyTaken",
         "A group with the same name already exists in this tenant.");
 
-    public static Error NotFound(Guid id) => Error.NotFound(
+    public static readonly Error NameRequired = Error.Validation("Group.NameRequired", "Group name is required.");
+
+    public static readonly Error NameTooLong = Error.Validation(
+        "Group.NameTooLong",
+        $"Group name must be at most {GroupName.MaxLength} characters.");
+
+    public static Error NotFound(GroupId id) => Error.NotFound(
         "Group.NotFound",
         $"The group with id '{id}' was not found.");
 }

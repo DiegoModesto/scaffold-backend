@@ -14,8 +14,8 @@ public sealed class ListPermissionsQueryHandler(IAuthDbContext db)
         CancellationToken cancellationToken)
     {
         List<PermissionResponse> items = await db.Permissions
-            .OrderBy(p => p.Code)
-            .Select(p => new PermissionResponse(p.Id, p.Code, p.Description))
+            .OrderBy(p => (string)p.Code)
+            .Select(p => new PermissionResponse(p.Id.Value, p.Code.Value, p.Description))
             .ToListAsync(cancellationToken);
 
         return items;

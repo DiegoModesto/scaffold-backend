@@ -12,14 +12,15 @@ public sealed class DisableUserCommandHandler(IAuthDbContext db, ITenantContext 
 {
     public async Task<Result> Handle(DisableUserCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var userId = UserId.From(command.Id);
         User? user = await db.Users.FirstOrDefaultAsync(
-            u => u.Id == command.Id && u.TenantId == tenantId && !u.IsDeleted,
+            u => u.Id == userId && u.TenantId == tenantId && !u.IsDeleted,
             cancellationToken);
 
         if (user is null)
         {
-            return Result.Failure(UserErrors.NotFound(command.Id));
+            return Result.Failure(UserErrors.NotFound(userId));
         }
 
         user.Disable();

@@ -12,10 +12,16 @@ public sealed class CreateGroupCommandHandler(IAuthDbContext db, ITenantContext 
 {
     public async Task<Result<Guid>> Handle(CreateGroupCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+
+        Result<GroupName> name = GroupName.Create(command.Name);
+        if (name.IsFailure)
+        {
+            return Result.Failure<Guid>(name.Error);
+        }
 
         bool exists = await db.Groups.AnyAsync(
-            g => g.TenantId == tenantId && g.Name == command.Name && !g.IsDeleted,
+            g => g.TenantId == tenantId && g.Name == name.Value && !g.IsDeleted,
             cancellationToken);
 
         if (exists)
@@ -23,14 +29,14 @@ public sealed class CreateGroupCommandHandler(IAuthDbContext db, ITenantContext 
             return Result.Failure<Guid>(GroupErrors.NameAlreadyTaken);
         }
 
-        Group group = Group.Create(tenantId, command.Name, command.Description);
+        var group = Group.Create(tenantId, name.Value, command.Description);
         if (command.EntraGroupId is { } entra)
         {
-            group.LinkEntraGroup(entra);
+            group.LinkEntraGroup(EntraGroupId.From(entra));
         }
 
         db.Groups.Add(group);
         await db.SaveChangesAsync(cancellationToken);
-        return group.Id;
+        return group.Id.Value;
     }
 }

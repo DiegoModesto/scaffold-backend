@@ -1,6 +1,7 @@
 using Auth.Application.Abstractions.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using SharedKernel;
 
 namespace Auth.Infra.Database;
 
@@ -28,7 +29,7 @@ internal sealed class AuthDbContextDesignTimeFactory : IDesignTimeDbContextFacto
 
     private sealed class DesignTimeTenantContext : ITenantContext
     {
-        public Guid TenantId =>
+        public TenantId TenantId =>
             throw new InvalidOperationException("Tenant not available at design time.");
 
         public bool HasTenant => false;

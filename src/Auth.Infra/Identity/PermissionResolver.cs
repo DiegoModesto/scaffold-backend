@@ -1,4 +1,5 @@
 using Auth.Application.Abstractions.Identity;
+using Auth.Domain.Permissions;
 using Auth.Domain.Users;
 using Auth.Infra.Database;
 using Microsoft.EntityFrameworkCore;
@@ -8,9 +9,9 @@ namespace Auth.Infra.Identity;
 
 internal sealed class PermissionResolver(AuthDbContext db) : IPermissionResolver
 {
-    public async Task<Result<IReadOnlyCollection<string>>> ResolveAsync(
-        Guid tenantId,
-        Guid userId,
+    public async Task<Result<IReadOnlyCollection<PermissionCode>>> ResolveAsync(
+        TenantId tenantId,
+        UserId userId,
         CancellationToken cancellationToken)
     {
         bool userExists = await db.Users
@@ -21,7 +22,7 @@ internal sealed class PermissionResolver(AuthDbContext db) : IPermissionResolver
 
         if (!userExists)
         {
-            return Result.Failure<IReadOnlyCollection<string>>(UserErrors.NotFound(userId));
+            return Result.Failure<IReadOnlyCollection<PermissionCode>>(UserErrors.NotFound(userId));
         }
 
         var directRoleIds = db.UserRoles
@@ -43,12 +44,12 @@ internal sealed class PermissionResolver(AuthDbContext db) : IPermissionResolver
             .Select(rp => rp.PermissionId)
             .Distinct();
 
-        List<string> codes = await db.Permissions
+        List<PermissionCode> codes = await db.Permissions
             .Where(p => permissionIds.Contains(p.Id))
             .Select(p => p.Code)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return Result.Success<IReadOnlyCollection<string>>(codes);
+        return Result.Success<IReadOnlyCollection<PermissionCode>>(codes);
     }
 }

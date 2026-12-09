@@ -15,20 +15,21 @@ public sealed class GetM2MClientByIdQueryHandler(IAuthDbContext db, ITenantConte
         GetM2MClientByIdQuery query,
         CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var clientId = M2MClientId.From(query.Id);
         M2MClient? client = await db.M2MClients.FirstOrDefaultAsync(
-            c => c.Id == query.Id && c.TenantId == tenantId && !c.IsDeleted,
+            c => c.Id == clientId && c.TenantId == tenantId && !c.IsDeleted,
             cancellationToken);
 
         if (client is null)
         {
-            return Result.Failure<M2MClientDetailResponse>(M2MClientErrors.NotFound(query.Id));
+            return Result.Failure<M2MClientDetailResponse>(M2MClientErrors.NotFound(clientId));
         }
 
         return new M2MClientDetailResponse(
-            client.Id,
-            client.ClientId,
-            client.DisplayName,
+            client.Id.Value,
+            client.ClientId.Value,
+            client.DisplayName.Value,
             client.IsActive,
             [.. client.AllowedScopes]);
     }

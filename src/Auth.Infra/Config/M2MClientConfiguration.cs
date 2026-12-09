@@ -1,3 +1,4 @@
+using Auth.Domain.Common;
 using Auth.Domain.M2MClients;
 
 using Microsoft.EntityFrameworkCore;
@@ -16,9 +17,9 @@ internal sealed class M2MClientConfiguration : AbstractAuthConfiguration<M2MClie
         builder.HasKey(c => c.Id);
 
         builder.Property(c => c.TenantId).IsRequired();
-        builder.Property(c => c.ClientId).HasMaxLength(200).IsRequired();
-        builder.Property(c => c.ClientSecretHash).HasMaxLength(500).IsRequired();
-        builder.Property(c => c.DisplayName).HasMaxLength(200).IsRequired();
+        builder.Property(c => c.ClientId).HasMaxLength(ClientId.MaxLength).IsRequired();
+        builder.Property(c => c.ClientSecretHash).HasMaxLength(ClientSecretHash.MaxLength).IsRequired();
+        builder.Property(c => c.DisplayName).HasMaxLength(DisplayName.MaxLength).IsRequired();
         builder.Property(c => c.IsActive).IsRequired();
 
         builder.HasIndex(c => c.ClientId).IsUnique();

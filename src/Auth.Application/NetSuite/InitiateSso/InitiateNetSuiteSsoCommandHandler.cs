@@ -18,16 +18,17 @@ public sealed class InitiateNetSuiteSsoCommandHandler(
         InitiateNetSuiteSsoCommand command,
         CancellationToken cancellationToken)
     {
-        Guid tenantId = tenantContext.TenantId;
+        TenantId tenantId = tenantContext.TenantId;
+        var userId = UserId.From(command.UserId);
 
         User? user = await db.Users
             .FirstOrDefaultAsync(
-                u => u.Id == command.UserId && u.TenantId == tenantId,
+                u => u.Id == userId && u.TenantId == tenantId,
                 cancellationToken);
 
         if (user is null)
         {
-            return Result.Failure<SignedNetSuiteAssertion>(UserErrors.NotFound(command.UserId));
+            return Result.Failure<SignedNetSuiteAssertion>(UserErrors.NotFound(userId));
         }
 
         if (!user.IsActive)
@@ -35,14 +36,14 @@ public sealed class InitiateNetSuiteSsoCommandHandler(
             return Result.Failure<SignedNetSuiteAssertion>(UserErrors.Disabled);
         }
 
-        if (string.IsNullOrWhiteSpace(user.NetSuiteEmail))
+        if (user.NetSuiteEmail is null)
         {
             return Result.Failure<SignedNetSuiteAssertion>(UserErrors.NetSuiteEmailMissing);
         }
 
         SignedNetSuiteAssertion assertion = signer.Sign(
-            user.NetSuiteEmail,
-            user.Id,
+            user.NetSuiteEmail.Value,
+            user.Id.Value,
             command.RelayState);
 
         return assertion;
