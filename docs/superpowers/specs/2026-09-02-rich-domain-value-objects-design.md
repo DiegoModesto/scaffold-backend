@@ -1,7 +1,7 @@
 # Design — Rich Domain & Value Objects
 
 **Date:** 2026-09-02
-**Status:** Approved (design phase)
+**Status:** Implemented 2026-12-09 — see §14 for where the implementation deviates from this design
 **Topic:** Replace primitive obsession across `Domain` and `Auth.Domain` with strongly-typed
 IDs and business value objects, make aggregates rich (no public setters, no anemic entities),
 and encode the convention as executable architecture rules.
@@ -331,3 +331,35 @@ document's §6.
 - `Result.Combine`, unless §9's threshold is actually reached.
 - The GraphQL entrypoint and the process-catalogue documentation — separate specs, executed
   after this one.
+
+## 14. Implementation outcome (2026-12-09)
+
+All phases 0–10 shipped on EF Core 11.0.0 / .NET 11. Deviations from the design above, each
+decided with evidence:
+
+1. **Value objects use `ValueConverter`, not `ComplexProperty` (§6 reversed).** The phase-0 spike
+   showed `ComplexProperty` works on Npgsql (private ctor, `HasColumnName`, and — resolving §12.1 —
+   optional complex types), but **EF InMemory does not support complex types at all**: it can
+   neither save nor materialize them. ~16 test files (the Web.API factory, `TestAuthDbContext`, the
+   query-handler tests) run on InMemory. A `ValueConverter` works on both providers, keeps the
+   column name (the `email_value` trap of §2.1.3 disappears), and text search still translates
+   through an explicit cast: `((string)u.Email).Contains(s)`. The `Contains`-under-converter
+   concern of §6 is solved by that cast.
+2. **Converters are registered by convention.** `Infra.Database.Conventions.MapValueObjects()`
+   scans for `IStronglyTypedId<,>` and a new marker `IValueObject<T>`; no configuration calls
+   `HasConversion`. Value objects are rehydrated through their private constructor (resolving
+   §12.2 without `InternalsVisibleTo`), so reads never re-run `Create`.
+3. **`IStronglyTypedId<TSelf, TValue>`** carries `static abstract From`, as the foundation plan
+   already decided.
+4. **Schema-drift check is a test, not a manual `dotnet ef` run.** `ApplicationDbContextModelTests`
+   and `AuthDbContextModelTests` assert `HasPendingModelChanges() == false`; both stayed green
+   through every phase. (Web.API lacks `EntityFrameworkCore.Design`, so the `dotnet ef` command
+   in CLAUDE.md §4 did not work for `ApplicationDbContext` anyway.)
+5. **Nullable typed ids are unwrapped after materialization.** `g.EntraGroupId.Value.Value`
+   inside a `Select` throws on InMemory; list handlers project the typed value whole.
+6. **Kept primitive (allowlisted in `DomainModelTests`):** every `Description`, audit
+   `Ip`/`UserAgent`/`Detail`, and `M2MClient.AllowedScopes`.
+7. **`RedirectUri` requires an http(s) scheme**, because on Unix `"/path"` parses as an absolute
+   `file:` URI.
+8. **`Result.Combine` was not added.** Three handlers compose two or three value objects; the
+   explicit form stayed readable.

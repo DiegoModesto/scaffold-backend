@@ -29,6 +29,8 @@
     <ProjectReference Include="..\..\src\EntryPoints\Web.API\Web.API.csproj" />
     <ProjectReference Include="..\..\src\Infra\Infra.csproj" />
     <ProjectReference Include="..\..\src\Application\Application.csproj" />
+    <!-- Domain-shape rules (DomainModelTests) cover both domains in one place. -->
+    <ProjectReference Include="..\..\src\Auth.Domain\Auth.Domain.csproj" />
   </ItemGroup>
 
 </Project>
