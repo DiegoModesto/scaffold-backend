@@ -25,6 +25,7 @@ using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
+using SharedKernel;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 using WireMock.RequestBuilders;
@@ -188,7 +189,7 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Auth.API.P
     private sealed class NoOpTenantContext : ITenantContext
     {
         public bool HasTenant => false;
-        public Guid TenantId => Guid.Empty;
+        public TenantId TenantId => TenantId.From(Guid.Empty);
     }
 
     private sealed class ThrowingNetSuiteSamlSigner
@@ -333,7 +334,7 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Auth.API.P
     {
         using IServiceScope scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
-        Tenant tenant = Tenant.Create(entraTenantId, displayName, redirectUri);
+        Tenant tenant = Tenant.Create(EntraTenantId.From(entraTenantId), AuthTestValues.DisplayName(displayName), AuthTestValues.RedirectUri(redirectUri));
         if (!active)
         {
             tenant.Deactivate();
@@ -354,8 +355,8 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Auth.API.P
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
 
         User user = isPreProvisioned
-            ? User.PreProvision(tenantId, email, email)
-            : User.ProvisionFromEntra(tenantId, entraOid, email, email);
+            ? User.PreProvision(TenantId.From(tenantId), AuthTestValues.Email(email), AuthTestValues.DisplayName(email))
+            : User.ProvisionFromEntra(TenantId.From(tenantId), EntraObjectId.From(entraOid), AuthTestValues.Email(email), AuthTestValues.DisplayName(email));
 
         if (!isActive && user.IsActive)
         {
@@ -372,7 +373,7 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Auth.API.P
         using IServiceScope scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
 
-        Role role = Role.Create(tenantId, name, $"{name} role");
+        Role role = Role.Create(TenantId.From(tenantId), AuthTestValues.RoleName(name), $"{name} role");
         db.Roles.Add(role);
         await db.SaveChangesAsync();
 
@@ -381,8 +382,9 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Auth.API.P
             return role;
         }
 
+        PermissionCode[] codes = [.. permissionCodes.Select(AuthTestValues.PermissionCode)];
         Permission[] perms = await db.Permissions
-            .Where(p => permissionCodes.Contains(p.Code))
+            .Where(p => codes.Contains(p.Code))
             .ToArrayAsync();
 
         foreach (Permission p in perms)
@@ -399,8 +401,9 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Auth.API.P
         using IServiceScope scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
 
-        User user = await db.Users.FirstAsync(u => u.Id == userId);
-        user.AssignRole(roleId);
+        var id = UserId.From(userId);
+        User user = await db.Users.FirstAsync(u => u.Id == id);
+        user.AssignRole(RoleId.From(roleId));
         await db.SaveChangesAsync();
     }
 
@@ -414,7 +417,12 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Auth.API.P
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IClientSecretHasher>();
 
-        M2MClient client = M2MClient.Register(tenantId, clientId, hasher.Hash(secret), clientId, scopes);
+        M2MClient client = M2MClient.Register(
+            TenantId.From(tenantId),
+            AuthTestValues.ClientId(clientId),
+            hasher.Hash(secret),
+            AuthTestValues.DisplayName(clientId),
+            scopes);
         db.M2MClients.Add(client);
         await db.SaveChangesAsync();
 
@@ -470,7 +478,8 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Auth.API.P
     {
         using IServiceScope scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
-        M2MClient client = await db.M2MClients.FirstAsync(c => c.ClientId == clientId);
+        ClientId id = AuthTestValues.ClientId(clientId);
+        M2MClient client = await db.M2MClients.FirstAsync(c => c.ClientId == id);
         client.Deactivate();
         await db.SaveChangesAsync();
     }

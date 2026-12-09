@@ -1,7 +1,10 @@
+using Auth.Domain.M2MClients;
+
 namespace Auth.Application.Abstractions.Crypto;
 
 public interface IClientSecretHasher
 {
-    string Hash(string secret);
-    bool Verify(string secret, string hash);
+    ClientSecretHash Hash(string secret);
+
+    bool Verify(string secret, ClientSecretHash hash);
 }

@@ -3,6 +3,7 @@ using Auth.Domain.Audit;
 using Auth.Infra.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SharedKernel;
 using Shouldly;
 
 namespace Auth.API.IntegrationTests.Endpoints;
@@ -16,7 +17,7 @@ public sealed class AuditTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ClientCredentials_RecordsM2MTokenIssuedAudit_OnSuccess()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "audit-tenant")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "audit-tenant")).Id.Value;
         const string clientId = "audit-ccg-client";
         const string secret = "audit-ccg-secret";
         await _factory.SeedM2MClientAsync(tenantId, clientId, secret, "api:web");
@@ -39,7 +40,7 @@ public sealed class AuditTests(AuthWebApplicationFactory factory)
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
 
         AuthAuditEvent[] events = await db.AuditEvents
-            .Where(a => a.TenantId == tenantId && a.EventType == AuthAuditEventType.M2MTokenIssued)
+            .Where(a => a.TenantId == TenantId.From(tenantId) && a.EventType == AuthAuditEventType.M2MTokenIssued)
             .ToArrayAsync();
 
         events.Length.ShouldBeGreaterThanOrEqualTo(1);

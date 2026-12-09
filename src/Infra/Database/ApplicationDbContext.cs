@@ -1,5 +1,6 @@
 using Application.Abstractions.Data;
 using Domain.SampleEntities;
+using Infra.Database.Conventions;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
@@ -17,6 +18,9 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
         modelBuilder.HasDefaultSchema(Schemas.Default);
     }
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.MapValueObjects(typeof(SampleEntity).Assembly, typeof(TenantId).Assembly);
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {

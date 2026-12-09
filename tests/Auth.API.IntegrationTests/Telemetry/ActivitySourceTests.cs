@@ -13,7 +13,7 @@ public sealed class ActivitySourceTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ClientCredentials_RecordsTokenClientCredentialsActivity()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "otel-tenant")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "otel-tenant")).Id.Value;
         const string clientId = "otel-ccg-client";
         const string secret = "otel-ccg-secret";
         await _factory.SeedM2MClientAsync(tenantId, clientId, secret, "api:web");

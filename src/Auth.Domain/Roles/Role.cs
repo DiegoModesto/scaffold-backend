@@ -1,47 +1,50 @@
+using Auth.Domain.Permissions;
 using SharedKernel;
 
 namespace Auth.Domain.Roles;
 
-public sealed class Role : Entity
+public sealed class Role : Entity, ITenantOwned
 {
-    private readonly HashSet<Guid> _permissionIds = [];
+    public const int DescriptionMaxLength = 2000;
+
+    private readonly HashSet<PermissionId> _permissionIds = [];
 
     private Role()
     {
     }
 
-    public Guid Id { get; private set; }
-    public Guid TenantId { get; private set; }
-    public string Name { get; private set; } = string.Empty;
+    public RoleId Id { get; private set; }
+
+    public TenantId TenantId { get; private set; }
+
+    public RoleName Name { get; private set; } = null!;
+
     public string Description { get; private set; } = string.Empty;
 
-    public IReadOnlyCollection<Guid> PermissionIds => _permissionIds;
+    public IReadOnlyCollection<PermissionId> PermissionIds => _permissionIds;
 
-    public static Role Create(Guid tenantId, string name, string description)
+    public static Role Create(TenantId tenantId, RoleName name, string description)
     {
-        return new Role
+        var role = new Role
         {
-            Id = Guid.NewGuid(),
+            Id = RoleId.New(),
             TenantId = tenantId,
             Name = name,
             Description = description,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        role.MarkCreated();
+
+        return role;
     }
 
-    public void AssignPermission(Guid permissionId) => _permissionIds.Add(permissionId);
+    public void AssignPermission(PermissionId permissionId) => _permissionIds.Add(permissionId);
 
-    public void RevokePermission(Guid permissionId) => _permissionIds.Remove(permissionId);
+    public void RevokePermission(PermissionId permissionId) => _permissionIds.Remove(permissionId);
 
-    public void UpdateDetails(string name, string description)
+    public void UpdateDetails(RoleName name, string description)
     {
         Name = name;
         Description = description;
-    }
-
-    public void Delete()
-    {
-        IsDeleted = true;
-        DeletedAt = DateTimeOffset.UtcNow;
     }
 }

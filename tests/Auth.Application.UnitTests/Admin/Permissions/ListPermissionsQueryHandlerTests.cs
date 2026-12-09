@@ -11,9 +11,9 @@ public class ListPermissionsQueryHandlerTests
     public async Task Should_ReturnAllPermissions_OrderedByCode()
     {
         await using var ctx = TestAuthDbContext.Create();
-        ctx.Permissions.Add(Permission.Create("users.write", "Write users"));
-        ctx.Permissions.Add(Permission.Create("audit.read", "Read audit"));
-        ctx.Permissions.Add(Permission.Create("groups.read", "Read groups"));
+        ctx.Permissions.Add(Permission.Create(AuthTestValues.PermissionCode("users.write"), "Write users"));
+        ctx.Permissions.Add(Permission.Create(AuthTestValues.PermissionCode("audit.read"), "Read audit"));
+        ctx.Permissions.Add(Permission.Create(AuthTestValues.PermissionCode("groups.read"), "Read groups"));
         await ctx.SaveChangesAsync();
 
         var handler = new ListPermissionsQueryHandler(ctx);

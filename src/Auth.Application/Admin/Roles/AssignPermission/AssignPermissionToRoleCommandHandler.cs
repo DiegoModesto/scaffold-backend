@@ -15,27 +15,29 @@ public sealed class AssignPermissionToRoleCommandHandler(IAuthDbContext db, ITen
         AssignPermissionToRoleCommand command,
         CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var roleId = RoleId.From(command.RoleId);
+        var permissionId = PermissionId.From(command.PermissionId);
 
         Role? role = await db.Roles.FirstOrDefaultAsync(
-            r => r.Id == command.RoleId && r.TenantId == tenantId && !r.IsDeleted,
+            r => r.Id == roleId && r.TenantId == tenantId && !r.IsDeleted,
             cancellationToken);
 
         if (role is null)
         {
-            return Result.Failure(RoleErrors.NotFound(command.RoleId));
+            return Result.Failure(RoleErrors.NotFound(roleId));
         }
 
         bool permissionExists = await db.Permissions.AnyAsync(
-            p => p.Id == command.PermissionId,
+            p => p.Id == permissionId,
             cancellationToken);
 
         if (!permissionExists)
         {
-            return Result.Failure(PermissionErrors.NotFound(command.PermissionId));
+            return Result.Failure(PermissionErrors.NotFound(permissionId));
         }
 
-        role.AssignPermission(command.PermissionId);
+        role.AssignPermission(permissionId);
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

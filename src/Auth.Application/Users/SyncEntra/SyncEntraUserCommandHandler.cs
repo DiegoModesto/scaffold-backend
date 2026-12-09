@@ -1,5 +1,6 @@
 using Auth.Application.Abstractions.Data;
 using Auth.Application.Abstractions.Messaging;
+using Auth.Domain.Common;
 using Auth.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -11,9 +12,24 @@ public sealed class SyncEntraUserCommandHandler(IAuthDbContext db)
 {
     public async Task<Result<Guid>> Handle(SyncEntraUserCommand command, CancellationToken cancellationToken)
     {
+        Result<Email> email = Email.Create(command.Email);
+        if (email.IsFailure)
+        {
+            return Result.Failure<Guid>(email.Error);
+        }
+
+        Result<DisplayName> displayName = DisplayName.Create(command.DisplayName);
+        if (displayName.IsFailure)
+        {
+            return Result.Failure<Guid>(displayName.Error);
+        }
+
+        var tenantId = TenantId.From(command.TenantId);
+        var entraOid = EntraObjectId.From(command.EntraOid);
+
         User? byOid = await db.Users
             .FirstOrDefaultAsync(
-                u => u.TenantId == command.TenantId && u.EntraOid == command.EntraOid,
+                u => u.TenantId == tenantId && u.EntraOid == entraOid,
                 cancellationToken);
 
         if (byOid is not null)
@@ -25,12 +41,12 @@ public sealed class SyncEntraUserCommandHandler(IAuthDbContext db)
 
             byOid.RecordLogin();
             await db.SaveChangesAsync(cancellationToken);
-            return byOid.Id;
+            return byOid.Id.Value;
         }
 
         User? byEmail = await db.Users
             .FirstOrDefaultAsync(
-                u => u.TenantId == command.TenantId && u.Email == command.Email,
+                u => u.TenantId == tenantId && u.Email == email.Value,
                 cancellationToken);
 
         if (byEmail is not null)
@@ -40,16 +56,16 @@ public sealed class SyncEntraUserCommandHandler(IAuthDbContext db)
                 return Result.Failure<Guid>(UserErrors.Disabled);
             }
 
-            byEmail.ActivateFromEntra(command.EntraOid, command.DisplayName);
+            byEmail.ActivateFromEntra(entraOid, displayName.Value);
             byEmail.RecordLogin();
             await db.SaveChangesAsync(cancellationToken);
-            return byEmail.Id;
+            return byEmail.Id.Value;
         }
 
-        var user = User.ProvisionFromEntra(command.TenantId, command.EntraOid, command.Email, command.DisplayName);
+        var user = User.ProvisionFromEntra(tenantId, entraOid, email.Value, displayName.Value);
         user.RecordLogin();
         db.Users.Add(user);
         await db.SaveChangesAsync(cancellationToken);
-        return user.Id;
+        return user.Id.Value;
     }
 }

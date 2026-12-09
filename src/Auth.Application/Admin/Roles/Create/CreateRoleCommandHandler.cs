@@ -12,10 +12,16 @@ public sealed class CreateRoleCommandHandler(IAuthDbContext db, ITenantContext t
 {
     public async Task<Result<Guid>> Handle(CreateRoleCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+
+        Result<RoleName> name = RoleName.Create(command.Name);
+        if (name.IsFailure)
+        {
+            return Result.Failure<Guid>(name.Error);
+        }
 
         bool exists = await db.Roles.AnyAsync(
-            r => r.TenantId == tenantId && r.Name == command.Name && !r.IsDeleted,
+            r => r.TenantId == tenantId && r.Name == name.Value && !r.IsDeleted,
             cancellationToken);
 
         if (exists)
@@ -23,9 +29,9 @@ public sealed class CreateRoleCommandHandler(IAuthDbContext db, ITenantContext t
             return Result.Failure<Guid>(RoleErrors.NameAlreadyTaken);
         }
 
-        Role role = Role.Create(tenantId, command.Name, command.Description);
+        var role = Role.Create(tenantId, name.Value, command.Description);
         db.Roles.Add(role);
         await db.SaveChangesAsync(cancellationToken);
-        return role.Id;
+        return role.Id.Value;
     }
 }

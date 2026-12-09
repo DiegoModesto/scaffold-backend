@@ -23,4 +23,9 @@
     <ProjectReference Include="..\..\src\Auth.Domain\Auth.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\AuthTestValues.cs" Link="Shared\AuthTestValues.cs" />
+    <Using Include="Auth.TestSupport" />
+  </ItemGroup>
+
 </Project>

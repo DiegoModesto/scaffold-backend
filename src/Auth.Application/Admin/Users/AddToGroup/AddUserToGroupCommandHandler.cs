@@ -13,27 +13,29 @@ public sealed class AddUserToGroupCommandHandler(IAuthDbContext db, ITenantConte
 {
     public async Task<Result> Handle(AddUserToGroupCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var userId = UserId.From(command.UserId);
+        var groupId = GroupId.From(command.GroupId);
 
         User? user = await db.Users.FirstOrDefaultAsync(
-            u => u.Id == command.UserId && u.TenantId == tenantId && !u.IsDeleted,
+            u => u.Id == userId && u.TenantId == tenantId && !u.IsDeleted,
             cancellationToken);
 
         if (user is null)
         {
-            return Result.Failure(UserErrors.NotFound(command.UserId));
+            return Result.Failure(UserErrors.NotFound(userId));
         }
 
         bool groupExists = await db.Groups.AnyAsync(
-            g => g.Id == command.GroupId && g.TenantId == tenantId && !g.IsDeleted,
+            g => g.Id == groupId && g.TenantId == tenantId && !g.IsDeleted,
             cancellationToken);
 
         if (!groupExists)
         {
-            return Result.Failure(GroupErrors.NotFound(command.GroupId));
+            return Result.Failure(GroupErrors.NotFound(groupId));
         }
 
-        user.AddToGroup(command.GroupId);
+        user.AddToGroup(groupId);
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

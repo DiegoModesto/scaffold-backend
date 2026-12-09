@@ -12,12 +12,14 @@ public sealed class ResolveTenantQueryHandler(IAuthDbContext db)
 {
     public async Task<Result<ResolveTenantResponse>> Handle(ResolveTenantQuery query, CancellationToken cancellationToken)
     {
+        var entraTenantId = EntraTenantId.From(query.EntraTenantId);
+
         Tenant? tenant = await db.Tenants
-            .FirstOrDefaultAsync(t => t.EntraTenantId == query.EntraTenantId, cancellationToken);
+            .FirstOrDefaultAsync(t => t.EntraTenantId == entraTenantId, cancellationToken);
 
         if (tenant is null)
         {
-            return Result.Failure<ResolveTenantResponse>(TenantErrors.NotRegistered(query.EntraTenantId));
+            return Result.Failure<ResolveTenantResponse>(TenantErrors.NotRegistered(entraTenantId));
         }
 
         if (!tenant.IsActive)
@@ -25,6 +27,6 @@ public sealed class ResolveTenantQueryHandler(IAuthDbContext db)
             return Result.Failure<ResolveTenantResponse>(TenantErrors.Inactive);
         }
 
-        return new ResolveTenantResponse(tenant.Id, tenant.EntraTenantId, tenant.IsActive);
+        return new ResolveTenantResponse(tenant.Id.Value, tenant.EntraTenantId.Value, tenant.IsActive);
     }
 }

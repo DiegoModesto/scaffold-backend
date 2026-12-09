@@ -15,12 +15,18 @@ public sealed class AuthenticateM2MClientCommandHandler(IAuthDbContext db, IClie
         AuthenticateM2MClientCommand command,
         CancellationToken cancellationToken)
     {
+        Result<ClientId> clientId = ClientId.Create(command.ClientId);
+        if (clientId.IsFailure)
+        {
+            return Result.Failure<M2MClientAuthenticated>(clientId.Error);
+        }
+
         M2MClient? client = await db.M2MClients
-            .FirstOrDefaultAsync(c => c.ClientId == command.ClientId, cancellationToken);
+            .FirstOrDefaultAsync(c => c.ClientId == clientId.Value, cancellationToken);
 
         if (client is null)
         {
-            return Result.Failure<M2MClientAuthenticated>(M2MClientErrors.NotFound(command.ClientId));
+            return Result.Failure<M2MClientAuthenticated>(M2MClientErrors.NotFound(clientId.Value));
         }
 
         if (!client.IsActive)
@@ -33,6 +39,6 @@ public sealed class AuthenticateM2MClientCommandHandler(IAuthDbContext db, IClie
             return Result.Failure<M2MClientAuthenticated>(M2MClientErrors.InvalidSecret);
         }
 
-        return new M2MClientAuthenticated(client.TenantId, client.ClientId, [.. client.AllowedScopes]);
+        return new M2MClientAuthenticated(client.TenantId.Value, client.ClientId.Value, [.. client.AllowedScopes]);
     }
 }

@@ -10,10 +10,13 @@ using Auth.Application.Tenants.Dtos;
 using Auth.Application.Tenants.Resolve;
 using Auth.Application.Users.SyncEntra;
 using Auth.Domain.Audit;
+using Auth.Domain.Permissions;
+using Auth.Domain.Users;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
+using SharedKernel;
 
 namespace Auth.API.Endpoints.Authorize;
 
@@ -98,8 +101,11 @@ internal sealed class AuthorizeEndpoint : IEndpoint
 
         activity?.SetTag("user.id", userR.Value);
 
-        var permsR = await permissions.ResolveAsync(tenantR.Value.Id, userR.Value, ct);
-        IReadOnlyCollection<string> perms = permsR.IsSuccess ? permsR.Value : [];
+        var permsR = await permissions.ResolveAsync(
+            TenantId.From(tenantR.Value.Id),
+            UserId.From(userR.Value),
+            ct);
+        IReadOnlyCollection<PermissionCode> perms = permsR.IsSuccess ? permsR.Value : [];
 
         var identity = new ClaimsIdentity(
             authenticationType: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
@@ -110,9 +116,9 @@ internal sealed class AuthorizeEndpoint : IEndpoint
         identity.AddClaim(new Claim("tenant_id", tenantR.Value.Id.ToString()));
         identity.AddClaim(new Claim(OpenIddictConstants.Claims.Email, email));
         identity.AddClaim(new Claim(OpenIddictConstants.Claims.Name, displayName));
-        foreach (string p in perms)
+        foreach (PermissionCode p in perms)
         {
-            identity.AddClaim(new Claim("permission", p));
+            identity.AddClaim(new Claim("permission", p.Value));
         }
 
         foreach (Claim claim in identity.Claims)
@@ -146,7 +152,13 @@ internal sealed class AuthorizeEndpoint : IEndpoint
         string detail,
         CancellationToken ct)
     {
-        db.AuditEvents.Add(AuthAuditEvent.Record(tenantId, userId, eventType, ip, userAgent, detail));
+        db.AuditEvents.Add(AuthAuditEvent.Record(
+            TenantId.From(tenantId),
+            userId is { } uid ? UserId.From(uid) : null,
+            eventType,
+            ip,
+            userAgent,
+            detail));
         await db.SaveChangesAsync(ct);
     }
 }

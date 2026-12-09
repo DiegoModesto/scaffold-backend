@@ -1,60 +1,78 @@
+using Auth.Domain.Common;
+using Auth.Domain.Groups;
+using Auth.Domain.Roles;
 using SharedKernel;
 
 namespace Auth.Domain.Users;
 
-public sealed class User : Entity
+public sealed class User : Entity, ITenantOwned
 {
-    private readonly HashSet<Guid> _roleIds = [];
-    private readonly HashSet<Guid> _groupIds = [];
+    private readonly HashSet<RoleId> _roleIds = [];
+    private readonly HashSet<GroupId> _groupIds = [];
 
     private User()
     {
     }
 
-    public Guid Id { get; private set; }
-    public Guid TenantId { get; private set; }
-    public Guid? EntraOid { get; private set; }
-    public string Email { get; private set; } = string.Empty;
-    public string DisplayName { get; private set; } = string.Empty;
-    public string? NetSuiteEmail { get; private set; }
+    public UserId Id { get; private set; }
+
+    public TenantId TenantId { get; private set; }
+
+    public EntraObjectId? EntraOid { get; private set; }
+
+    public Email Email { get; private set; } = null!;
+
+    public DisplayName DisplayName { get; private set; } = null!;
+
+    public Email? NetSuiteEmail { get; private set; }
+
     public bool IsActive { get; private set; }
+
     public bool IsPreProvisioned { get; private set; }
+
     public DateTimeOffset? LastLoginAt { get; private set; }
 
-    public IReadOnlyCollection<Guid> RoleIds => _roleIds;
-    public IReadOnlyCollection<Guid> GroupIds => _groupIds;
+    public IReadOnlyCollection<RoleId> RoleIds => _roleIds;
 
-    public static User ProvisionFromEntra(Guid tenantId, Guid entraOid, string email, string displayName)
+    public IReadOnlyCollection<GroupId> GroupIds => _groupIds;
+
+    public static User ProvisionFromEntra(TenantId tenantId, EntraObjectId entraOid, Email email, DisplayName displayName)
     {
-        return new User
+        var user = new User
         {
-            Id = Guid.NewGuid(),
+            Id = UserId.New(),
             TenantId = tenantId,
             EntraOid = entraOid,
             Email = email,
             DisplayName = displayName,
             IsActive = true,
             IsPreProvisioned = false,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        user.MarkCreated();
+
+        return user;
     }
 
-    public static User PreProvision(Guid tenantId, string email, string displayName)
+    public static User PreProvision(TenantId tenantId, Email email, DisplayName displayName)
     {
-        return new User
+        var user = new User
         {
-            Id = Guid.NewGuid(),
+            Id = UserId.New(),
             TenantId = tenantId,
             EntraOid = null,
             Email = email,
             DisplayName = displayName,
             IsActive = false,
             IsPreProvisioned = true,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        user.MarkCreated();
+
+        return user;
     }
 
-    public void ActivateFromEntra(Guid entraOid, string displayName)
+    public void ActivateFromEntra(EntraObjectId entraOid, DisplayName displayName)
     {
         EntraOid = entraOid;
         DisplayName = displayName;
@@ -66,15 +84,15 @@ public sealed class User : Entity
 
     public void Enable() => IsActive = true;
 
-    public void SetNetSuiteEmail(string? netSuiteEmail) => NetSuiteEmail = netSuiteEmail;
+    public void SetNetSuiteEmail(Email? netSuiteEmail) => NetSuiteEmail = netSuiteEmail;
 
     public void RecordLogin() => LastLoginAt = DateTimeOffset.UtcNow;
 
-    public void AssignRole(Guid roleId) => _roleIds.Add(roleId);
+    public void AssignRole(RoleId roleId) => _roleIds.Add(roleId);
 
-    public void RevokeRole(Guid roleId) => _roleIds.Remove(roleId);
+    public void RevokeRole(RoleId roleId) => _roleIds.Remove(roleId);
 
-    public void AddToGroup(Guid groupId) => _groupIds.Add(groupId);
+    public void AddToGroup(GroupId groupId) => _groupIds.Add(groupId);
 
-    public void RemoveFromGroup(Guid groupId) => _groupIds.Remove(groupId);
+    public void RemoveFromGroup(GroupId groupId) => _groupIds.Remove(groupId);
 }

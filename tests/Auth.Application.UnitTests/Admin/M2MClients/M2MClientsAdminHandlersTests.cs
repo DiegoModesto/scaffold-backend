@@ -8,28 +8,30 @@ using Auth.Application.UnitTests.Infrastructure;
 using Auth.Domain.M2MClients;
 using Moq;
 using OpenIddict.Abstractions;
+using SharedKernel;
 using Shouldly;
 
 namespace Auth.Application.UnitTests.Admin.M2MClients;
 
 public class M2MClientsAdminHandlersTests
 {
-    private static readonly Guid TenantId = Guid.NewGuid();
-    private static StubTenantContext Tenant() => new(TenantId);
+    private static readonly Guid TestTenantId = Guid.NewGuid();
+    private static StubTenantContext Tenant() => new(TestTenantId);
 
     private sealed class FakeHasher : IClientSecretHasher
     {
-        public string Hash(string secret) => "h:" + secret;
-        public bool Verify(string secret, string hash) => hash == "h:" + secret;
+        public ClientSecretHash Hash(string secret) => AuthTestValues.SecretHash("h:" + secret);
+
+        public bool Verify(string secret, ClientSecretHash hash) => hash.Value == "h:" + secret;
     }
 
     [Fact]
     public async Task ListM2MClients_Should_PaginateAndScopeToTenant()
     {
         await using var ctx = TestAuthDbContext.Create();
-        ctx.M2MClients.Add(M2MClient.Register(TenantId, "svc-a", "h", "Service A", ["api:auth"]));
-        ctx.M2MClients.Add(M2MClient.Register(TenantId, "svc-b", "h", "Service B", []));
-        ctx.M2MClients.Add(M2MClient.Register(Guid.NewGuid(), "other", "h", "Other", []));
+        ctx.M2MClients.Add(M2MClient.Register(TenantId.From(TestTenantId), AuthTestValues.ClientId("svc-a"), AuthTestValues.SecretHash("h"), AuthTestValues.DisplayName("Service A"), ["api:auth"]));
+        ctx.M2MClients.Add(M2MClient.Register(TenantId.From(TestTenantId), AuthTestValues.ClientId("svc-b"), AuthTestValues.SecretHash("h"), AuthTestValues.DisplayName("Service B"), []));
+        ctx.M2MClients.Add(M2MClient.Register(TenantId.New(), AuthTestValues.ClientId("other"), AuthTestValues.SecretHash("h"), AuthTestValues.DisplayName("Other"), []));
         await ctx.SaveChangesAsync();
 
         var handler = new ListM2MClientsQueryHandler(ctx, Tenant());
@@ -44,13 +46,13 @@ public class M2MClientsAdminHandlersTests
     public async Task GetM2MClientById_Should_ReturnDetail()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var client = M2MClient.Register(TenantId, "svc-a", "h", "Service A", ["api:auth", "api:web"]);
+        var client = M2MClient.Register(TenantId.From(TestTenantId), AuthTestValues.ClientId("svc-a"), AuthTestValues.SecretHash("h"), AuthTestValues.DisplayName("Service A"), ["api:auth", "api:web"]);
         ctx.M2MClients.Add(client);
         await ctx.SaveChangesAsync();
 
         var handler = new GetM2MClientByIdQueryHandler(ctx, Tenant());
 
-        var result = await handler.Handle(new GetM2MClientByIdQuery(client.Id), CancellationToken.None);
+        var result = await handler.Handle(new GetM2MClientByIdQuery(client.Id.Value), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.ClientId.ShouldBe("svc-a");
@@ -87,9 +89,9 @@ public class M2MClientsAdminHandlersTests
         result.Value.ClientId.ShouldBe("svc-a");
         result.Value.ClientSecret.ShouldNotBeNullOrEmpty();
 
-        var stored = await ctx.M2MClients.FindAsync(result.Value.Id);
+        var stored = await ctx.M2MClients.FindAsync(M2MClientId.From(result.Value.Id));
         stored.ShouldNotBeNull();
-        stored.ClientSecretHash.ShouldStartWith("h:");
+        stored.ClientSecretHash.Value.ShouldStartWith("h:");
 
         manager.Verify(
             m => m.CreateAsync(
@@ -106,7 +108,7 @@ public class M2MClientsAdminHandlersTests
     public async Task CreateM2MClient_Should_FailConflict_WhenClientIdExists()
     {
         await using var ctx = TestAuthDbContext.Create();
-        ctx.M2MClients.Add(M2MClient.Register(TenantId, "svc-a", "h", "Service A", []));
+        ctx.M2MClients.Add(M2MClient.Register(TenantId.From(TestTenantId), AuthTestValues.ClientId("svc-a"), AuthTestValues.SecretHash("h"), AuthTestValues.DisplayName("Service A"), []));
         await ctx.SaveChangesAsync();
 
         var manager = new Mock<IOpenIddictApplicationManager>();
@@ -127,7 +129,7 @@ public class M2MClientsAdminHandlersTests
     public async Task RegenerateSecret_Should_RotateSecretAndUpdateOpenIddict()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var client = M2MClient.Register(TenantId, "svc-a", "h:old", "Service A", []);
+        var client = M2MClient.Register(TenantId.From(TestTenantId), AuthTestValues.ClientId("svc-a"), AuthTestValues.SecretHash("h:old"), AuthTestValues.DisplayName("Service A"), []);
         ctx.M2MClients.Add(client);
         await ctx.SaveChangesAsync();
 
@@ -146,12 +148,12 @@ public class M2MClientsAdminHandlersTests
             ctx, Tenant(), new FakeHasher(), manager.Object);
 
         var result = await handler.Handle(
-            new RegenerateM2MClientSecretCommand(client.Id),
+            new RegenerateM2MClientSecretCommand(client.Id.Value),
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.ShouldNotBeNullOrEmpty();
-        client.ClientSecretHash.ShouldBe("h:" + result.Value);
+        client.ClientSecretHash.Value.ShouldBe("h:" + result.Value);
         manager.Verify(
             m => m.UpdateAsync(fakeApp, It.IsAny<OpenIddictApplicationDescriptor>(), It.IsAny<CancellationToken>()),
             Times.Once);
@@ -177,7 +179,7 @@ public class M2MClientsAdminHandlersTests
     public async Task Deactivate_Should_DeactivateAndDeleteOpenIddictApp()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var client = M2MClient.Register(TenantId, "svc-a", "h", "Service A", []);
+        var client = M2MClient.Register(TenantId.From(TestTenantId), AuthTestValues.ClientId("svc-a"), AuthTestValues.SecretHash("h"), AuthTestValues.DisplayName("Service A"), []);
         ctx.M2MClients.Add(client);
         await ctx.SaveChangesAsync();
 
@@ -190,7 +192,7 @@ public class M2MClientsAdminHandlersTests
 
         var handler = new DeactivateM2MClientCommandHandler(ctx, Tenant(), manager.Object);
 
-        var result = await handler.Handle(new DeactivateM2MClientCommand(client.Id), CancellationToken.None);
+        var result = await handler.Handle(new DeactivateM2MClientCommand(client.Id.Value), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         client.IsActive.ShouldBeFalse();

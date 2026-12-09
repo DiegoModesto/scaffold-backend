@@ -17,17 +17,19 @@ public sealed class GetSampleEntityByIdQueryHandler(
         GetSampleEntityByIdQuery query,
         CancellationToken cancellationToken)
     {
-        Guid? tenantId = userContext.TenantId;
+        var id = SampleEntityId.From(query.Id);
+        TenantId? tenantId = userContext.TenantId is { } raw ? TenantId.From(raw) : null;
 
+        // Typed ids compare whole inside the query; `.Value` is only read in the final projection.
         SampleEntityResponse? response = await dbContext.SampleEntities
-            .Where(e => e.Id == query.Id
+            .Where(e => e.Id == id
                 && !e.IsDeleted
                 && (tenantId == null || e.TenantId == tenantId))
-            .Select(e => new SampleEntityResponse(e.Id, e.Name, e.Description))
+            .Select(e => new SampleEntityResponse(e.Id.Value, e.Name.Value, e.Description))
             .FirstOrDefaultAsync(cancellationToken);
 
         return response is null
-            ? Result.Failure<SampleEntityResponse>(SampleEntityErrors.NotFound(query.Id))
+            ? Result.Failure<SampleEntityResponse>(SampleEntityErrors.NotFound(id))
             : response;
     }
 }

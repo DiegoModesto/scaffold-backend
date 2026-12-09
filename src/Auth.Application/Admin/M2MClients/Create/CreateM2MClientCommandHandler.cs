@@ -4,6 +4,7 @@ using Auth.Application.Abstractions.Messaging;
 using Auth.Application.Abstractions.Tenancy;
 using Auth.Application.Admin.M2MClients.Common;
 using Auth.Application.Admin.M2MClients.Dtos;
+using Auth.Domain.Common;
 using Auth.Domain.M2MClients;
 using Microsoft.EntityFrameworkCore;
 using OpenIddict.Abstractions;
@@ -22,10 +23,22 @@ public sealed class CreateM2MClientCommandHandler(
         CreateM2MClientCommand command,
         CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+
+        Result<ClientId> clientId = ClientId.Create(command.ClientId);
+        if (clientId.IsFailure)
+        {
+            return Result.Failure<CreateM2MClientResponse>(clientId.Error);
+        }
+
+        Result<DisplayName> displayName = DisplayName.Create(command.DisplayName);
+        if (displayName.IsFailure)
+        {
+            return Result.Failure<CreateM2MClientResponse>(displayName.Error);
+        }
 
         bool exists = await db.M2MClients.AnyAsync(
-            c => c.ClientId == command.ClientId && !c.IsDeleted,
+            c => c.ClientId == clientId.Value && !c.IsDeleted,
             cancellationToken);
 
         if (exists)
@@ -34,13 +47,11 @@ public sealed class CreateM2MClientCommandHandler(
         }
 
         string plaintextSecret = SecretGenerator.Generate();
-        string hashed = hasher.Hash(plaintextSecret);
-
-        M2MClient client = M2MClient.Register(
+        var client = M2MClient.Register(
             tenantId,
-            command.ClientId,
-            hashed,
-            command.DisplayName,
+            clientId.Value,
+            hasher.Hash(plaintextSecret),
+            displayName.Value,
             command.AllowedScopes);
 
         db.M2MClients.Add(client);
@@ -49,10 +60,10 @@ public sealed class CreateM2MClientCommandHandler(
         // Mirror the domain entity into OpenIddict so the client can use the token endpoint.
         var descriptor = new OpenIddictApplicationDescriptor
         {
-            ClientId = command.ClientId,
+            ClientId = clientId.Value.Value,
             ClientSecret = plaintextSecret,
             ClientType = OpenIddictConstants.ClientTypes.Confidential,
-            DisplayName = command.DisplayName,
+            DisplayName = displayName.Value.Value,
             Permissions =
             {
                 OpenIddictConstants.Permissions.Endpoints.Token,
@@ -67,6 +78,6 @@ public sealed class CreateM2MClientCommandHandler(
 
         await openIddictApps.CreateAsync(descriptor, cancellationToken);
 
-        return new CreateM2MClientResponse(client.Id, client.ClientId, plaintextSecret);
+        return new CreateM2MClientResponse(client.Id.Value, client.ClientId.Value, plaintextSecret);
     }
 }

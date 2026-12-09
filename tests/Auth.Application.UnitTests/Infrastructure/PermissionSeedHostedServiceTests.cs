@@ -22,7 +22,7 @@ public sealed class PermissionSeedHostedServiceTests
 
         using IServiceScope scope = provider.CreateScope();
         IAuthDbContext db = scope.ServiceProvider.GetRequiredService<IAuthDbContext>();
-        List<string> codes = await db.Permissions.Select(p => p.Code).ToListAsync();
+        List<string> codes = (await db.Permissions.Select(p => p.Code).ToListAsync()).ConvertAll(c => c.Value);
 
         codes.Count.ShouldBe(PermissionCodes.All.Count);
         foreach (var entry in PermissionCodes.All)

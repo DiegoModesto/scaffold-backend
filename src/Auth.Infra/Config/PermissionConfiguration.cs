@@ -14,8 +14,8 @@ internal sealed class PermissionConfiguration : AbstractAuthConfiguration<Permis
         builder.ToTable("permissions");
         builder.HasKey(p => p.Id);
 
-        builder.Property(p => p.Code).HasMaxLength(100).IsRequired();
-        builder.Property(p => p.Description).HasMaxLength(500).IsRequired();
+        builder.Property(p => p.Code).HasMaxLength(PermissionCode.MaxLength).IsRequired();
+        builder.Property(p => p.Description).HasMaxLength(Permission.DescriptionMaxLength).IsRequired();
 
         builder.HasIndex(p => p.Code).IsUnique();
     }

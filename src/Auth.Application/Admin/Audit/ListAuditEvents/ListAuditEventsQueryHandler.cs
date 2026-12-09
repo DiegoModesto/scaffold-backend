@@ -5,6 +5,7 @@ using Auth.Application.Admin.Audit.Dtos;
 using Auth.Application.Common;
 using Auth.Application.Common.Dtos;
 using Auth.Domain.Audit;
+using Auth.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
@@ -19,12 +20,13 @@ public sealed class ListAuditEventsQueryHandler(IAuthDbContext db, ITenantContex
     {
         int page = query.Page < 1 ? 1 : query.Page;
         int pageSize = query.PageSize is < 1 or > 200 ? 50 : query.PageSize;
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
 
         IQueryable<AuthAuditEvent> q = db.AuditEvents.Where(e => e.TenantId == tenantId);
 
-        if (query.UserId is { } userId)
+        if (query.UserId is { } rawUserId)
         {
+            var userId = UserId.From(rawUserId);
             q = q.Where(e => e.UserId == userId);
         }
 
@@ -45,19 +47,24 @@ public sealed class ListAuditEventsQueryHandler(IAuthDbContext db, ITenantContex
 
         int total = await q.CountAsync(cancellationToken);
 
-        List<AuthAuditEventResponse> items = await q
+        // Nullable typed id (UserId?): materialize whole, unwrap in memory.
+        List<AuthAuditEvent> rows = await q
             .OrderByDescending(e => e.OccurredAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(e => new AuthAuditEventResponse(
-                e.Id,
-                e.UserId,
+            .ToListAsync(cancellationToken);
+
+        List<AuthAuditEventResponse> items =
+        [
+            .. rows.Select(e => new AuthAuditEventResponse(
+                e.Id.Value,
+                e.UserId?.Value,
                 e.EventType,
                 e.Ip,
                 e.UserAgent,
                 e.Detail,
-                e.OccurredAt))
-            .ToListAsync(cancellationToken);
+                e.OccurredAt)),
+        ];
 
         return new PagedResponse<AuthAuditEventResponse>(items, page, pageSize, total);
     }

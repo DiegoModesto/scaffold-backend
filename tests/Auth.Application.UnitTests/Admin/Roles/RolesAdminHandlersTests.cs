@@ -8,22 +8,23 @@ using Auth.Application.Admin.Roles.Update;
 using Auth.Application.UnitTests.Infrastructure;
 using Auth.Domain.Permissions;
 using Auth.Domain.Roles;
+using SharedKernel;
 using Shouldly;
 
 namespace Auth.Application.UnitTests.Admin.Roles;
 
 public class RolesAdminHandlersTests
 {
-    private static readonly Guid TenantId = Guid.NewGuid();
-    private static StubTenantContext Tenant() => new(TenantId);
+    private static readonly Guid TestTenantId = Guid.NewGuid();
+    private static StubTenantContext Tenant() => new(TestTenantId);
 
     [Fact]
     public async Task ListRoles_Should_Paginate()
     {
         await using var ctx = TestAuthDbContext.Create();
-        ctx.Roles.Add(Role.Create(TenantId, "Admin", "Admin"));
-        ctx.Roles.Add(Role.Create(TenantId, "User", "User"));
-        ctx.Roles.Add(Role.Create(Guid.NewGuid(), "Other", "Other"));
+        ctx.Roles.Add(Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin"));
+        ctx.Roles.Add(Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("User"), "User"));
+        ctx.Roles.Add(Role.Create(TenantId.New(), AuthTestValues.RoleName("Other"), "Other"));
         await ctx.SaveChangesAsync();
 
         var handler = new ListRolesQueryHandler(ctx, Tenant());
@@ -38,8 +39,8 @@ public class RolesAdminHandlersTests
     public async Task GetRoleById_Should_ReturnDetailWithPermissions()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var permission = Permission.Create("users.read", "Read users");
-        var role = Role.Create(TenantId, "Admin", "Admin role");
+        var permission = Permission.Create(AuthTestValues.PermissionCode("users.read"), "Read users");
+        var role = Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin role");
         role.AssignPermission(permission.Id);
         ctx.Permissions.Add(permission);
         ctx.Roles.Add(role);
@@ -47,7 +48,7 @@ public class RolesAdminHandlersTests
 
         var handler = new GetRoleByIdQueryHandler(ctx, Tenant());
 
-        var result = await handler.Handle(new GetRoleByIdQuery(role.Id), CancellationToken.None);
+        var result = await handler.Handle(new GetRoleByIdQuery(role.Id.Value), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.AssignedPermissions.Single().Code.ShouldBe("users.read");
@@ -74,7 +75,7 @@ public class RolesAdminHandlersTests
         var result = await handler.Handle(new CreateRoleCommand("Admin", "Admin role"), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        var stored = await ctx.Roles.FindAsync(result.Value);
+        var stored = await ctx.Roles.FindAsync(RoleId.From(result.Value));
         stored.ShouldNotBeNull();
     }
 
@@ -82,7 +83,7 @@ public class RolesAdminHandlersTests
     public async Task CreateRole_Should_FailConflict_OnDuplicate()
     {
         await using var ctx = TestAuthDbContext.Create();
-        ctx.Roles.Add(Role.Create(TenantId, "Admin", "Admin role"));
+        ctx.Roles.Add(Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin role"));
         await ctx.SaveChangesAsync();
         var handler = new CreateRoleCommandHandler(ctx, Tenant());
 
@@ -96,29 +97,29 @@ public class RolesAdminHandlersTests
     public async Task UpdateRole_Should_UpdateFields()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var role = Role.Create(TenantId, "Admin", "Admin");
+        var role = Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin");
         ctx.Roles.Add(role);
         await ctx.SaveChangesAsync();
         var handler = new UpdateRoleCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new UpdateRoleCommand(role.Id, "Administrator", "New desc"),
+            new UpdateRoleCommand(role.Id.Value, "Administrator", "New desc"),
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        role.Name.ShouldBe("Administrator");
+        role.Name.Value.ShouldBe("Administrator");
     }
 
     [Fact]
     public async Task DeleteRole_Should_SoftDelete()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var role = Role.Create(TenantId, "Admin", "Admin");
+        var role = Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin");
         ctx.Roles.Add(role);
         await ctx.SaveChangesAsync();
         var handler = new DeleteRoleCommandHandler(ctx, Tenant());
 
-        var result = await handler.Handle(new DeleteRoleCommand(role.Id), CancellationToken.None);
+        var result = await handler.Handle(new DeleteRoleCommand(role.Id.Value), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         role.IsDeleted.ShouldBeTrue();
@@ -128,8 +129,8 @@ public class RolesAdminHandlersTests
     public async Task AssignPermission_Should_Succeed()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var role = Role.Create(TenantId, "Admin", "Admin");
-        var permission = Permission.Create("users.read", "Read users");
+        var role = Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin");
+        var permission = Permission.Create(AuthTestValues.PermissionCode("users.read"), "Read users");
         ctx.Roles.Add(role);
         ctx.Permissions.Add(permission);
         await ctx.SaveChangesAsync();
@@ -137,7 +138,7 @@ public class RolesAdminHandlersTests
         var handler = new AssignPermissionToRoleCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new AssignPermissionToRoleCommand(role.Id, permission.Id),
+            new AssignPermissionToRoleCommand(role.Id.Value, permission.Id.Value),
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
@@ -148,14 +149,14 @@ public class RolesAdminHandlersTests
     public async Task AssignPermission_Should_FailPermissionNotFound()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var role = Role.Create(TenantId, "Admin", "Admin");
+        var role = Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin");
         ctx.Roles.Add(role);
         await ctx.SaveChangesAsync();
 
         var handler = new AssignPermissionToRoleCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new AssignPermissionToRoleCommand(role.Id, Guid.NewGuid()),
+            new AssignPermissionToRoleCommand(role.Id.Value, Guid.NewGuid()),
             CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();
@@ -166,19 +167,19 @@ public class RolesAdminHandlersTests
     public async Task RevokePermission_Should_Succeed()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var role = Role.Create(TenantId, "Admin", "Admin");
+        var role = Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin");
         var permId = Guid.NewGuid();
-        role.AssignPermission(permId);
+        role.AssignPermission(PermissionId.From(permId));
         ctx.Roles.Add(role);
         await ctx.SaveChangesAsync();
 
         var handler = new RevokePermissionFromRoleCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new RevokePermissionFromRoleCommand(role.Id, permId),
+            new RevokePermissionFromRoleCommand(role.Id.Value, permId),
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        role.PermissionIds.ShouldNotContain(permId);
+        role.PermissionIds.ShouldNotContain(PermissionId.From(permId));
     }
 }

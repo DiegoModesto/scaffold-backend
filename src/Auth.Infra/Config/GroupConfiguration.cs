@@ -16,8 +16,8 @@ internal sealed class GroupConfiguration : AbstractAuthConfiguration<Group>
         builder.HasKey(g => g.Id);
 
         builder.Property(g => g.TenantId).IsRequired();
-        builder.Property(g => g.Name).HasMaxLength(200).IsRequired();
-        builder.Property(g => g.Description).HasMaxLength(2000).IsRequired();
+        builder.Property(g => g.Name).HasMaxLength(GroupName.MaxLength).IsRequired();
+        builder.Property(g => g.Description).HasMaxLength(Group.DescriptionMaxLength).IsRequired();
 
         builder.HasIndex(g => new { g.TenantId, g.Name }).IsUnique();
         builder.HasIndex(g => g.EntraGroupId).HasFilter("\"entra_group_id\" IS NOT NULL");

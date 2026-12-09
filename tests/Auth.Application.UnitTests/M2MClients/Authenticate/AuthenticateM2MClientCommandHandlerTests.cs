@@ -3,6 +3,7 @@ using Auth.Application.M2MClients.Authenticate;
 using Auth.Application.UnitTests.Infrastructure;
 using Auth.Domain.M2MClients;
 using Moq;
+using SharedKernel;
 using Shouldly;
 
 namespace Auth.Application.UnitTests.M2MClients.Authenticate;
@@ -14,12 +15,12 @@ public class AuthenticateM2MClientCommandHandlerTests
     {
         await using var ctx = TestAuthDbContext.Create();
         var tenantId = Guid.NewGuid();
-        var client = M2MClient.Register(tenantId, "client-1", "hashed", "Display", ["scope.a", "scope.b"]);
+        var client = M2MClient.Register(TenantId.From(tenantId), AuthTestValues.ClientId("client-1"), AuthTestValues.SecretHash("hashed"), AuthTestValues.DisplayName("Display"), ["scope.a", "scope.b"]);
         ctx.M2MClients.Add(client);
         await ctx.SaveChangesAsync();
 
         var hasher = new Mock<IClientSecretHasher>();
-        hasher.Setup(h => h.Verify("plain-secret", "hashed")).Returns(true);
+        hasher.Setup(h => h.Verify("plain-secret", AuthTestValues.SecretHash("hashed"))).Returns(true);
 
         var handler = new AuthenticateM2MClientCommandHandler(ctx, hasher.Object);
 
@@ -37,12 +38,12 @@ public class AuthenticateM2MClientCommandHandlerTests
     public async Task Should_FailInvalidSecret_OnWrongSecret()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var client = M2MClient.Register(Guid.NewGuid(), "client-1", "hashed", "Display", ["scope.a"]);
+        var client = M2MClient.Register(TenantId.New(), AuthTestValues.ClientId("client-1"), AuthTestValues.SecretHash("hashed"), AuthTestValues.DisplayName("Display"), ["scope.a"]);
         ctx.M2MClients.Add(client);
         await ctx.SaveChangesAsync();
 
         var hasher = new Mock<IClientSecretHasher>();
-        hasher.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>())).Returns(false);
+        hasher.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<ClientSecretHash>())).Returns(false);
 
         var handler = new AuthenticateM2MClientCommandHandler(ctx, hasher.Object);
 
@@ -73,7 +74,7 @@ public class AuthenticateM2MClientCommandHandlerTests
     public async Task Should_FailInactive_WhenClientDeactivated()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var client = M2MClient.Register(Guid.NewGuid(), "client-1", "hashed", "Display", ["scope.a"]);
+        var client = M2MClient.Register(TenantId.New(), AuthTestValues.ClientId("client-1"), AuthTestValues.SecretHash("hashed"), AuthTestValues.DisplayName("Display"), ["scope.a"]);
         client.Deactivate();
         ctx.M2MClients.Add(client);
         await ctx.SaveChangesAsync();

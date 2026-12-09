@@ -1,6 +1,7 @@
-using Auth.Application.Users.SyncEntra;
 using Auth.Application.UnitTests.Infrastructure;
+using Auth.Application.Users.SyncEntra;
 using Auth.Domain.Users;
+using SharedKernel;
 using Shouldly;
 
 namespace Auth.Application.UnitTests.Users.SyncEntra;
@@ -13,7 +14,7 @@ public class SyncEntraUserCommandHandlerTests
         await using var ctx = TestAuthDbContext.Create();
         var tenantId = Guid.NewGuid();
         var oid = Guid.NewGuid();
-        var existing = User.ProvisionFromEntra(tenantId, oid, "user@example.com", "Display");
+        var existing = User.ProvisionFromEntra(TenantId.From(tenantId), EntraObjectId.From(oid), AuthTestValues.Email("user@example.com"), AuthTestValues.DisplayName("Display"));
         ctx.Users.Add(existing);
         await ctx.SaveChangesAsync();
 
@@ -24,7 +25,7 @@ public class SyncEntraUserCommandHandlerTests
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.ShouldBe(existing.Id);
+        result.Value.ShouldBe(existing.Id.Value);
         existing.LastLoginAt.ShouldNotBeNull();
     }
 
@@ -34,7 +35,7 @@ public class SyncEntraUserCommandHandlerTests
         await using var ctx = TestAuthDbContext.Create();
         var tenantId = Guid.NewGuid();
         var oid = Guid.NewGuid();
-        var existing = User.ProvisionFromEntra(tenantId, oid, "user@example.com", "Display");
+        var existing = User.ProvisionFromEntra(TenantId.From(tenantId), EntraObjectId.From(oid), AuthTestValues.Email("user@example.com"), AuthTestValues.DisplayName("Display"));
         existing.Disable();
         ctx.Users.Add(existing);
         await ctx.SaveChangesAsync();
@@ -54,7 +55,7 @@ public class SyncEntraUserCommandHandlerTests
     {
         await using var ctx = TestAuthDbContext.Create();
         var tenantId = Guid.NewGuid();
-        var pre = User.PreProvision(tenantId, "user@example.com", "Old Name");
+        var pre = User.PreProvision(TenantId.From(tenantId), AuthTestValues.Email("user@example.com"), AuthTestValues.DisplayName("Old Name"));
         ctx.Users.Add(pre);
         await ctx.SaveChangesAsync();
 
@@ -66,11 +67,11 @@ public class SyncEntraUserCommandHandlerTests
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.ShouldBe(pre.Id);
+        result.Value.ShouldBe(pre.Id.Value);
         pre.IsActive.ShouldBeTrue();
         pre.IsPreProvisioned.ShouldBeFalse();
-        pre.EntraOid.ShouldBe(oid);
-        pre.DisplayName.ShouldBe("New Name");
+        pre.EntraOid?.Value.ShouldBe(oid);
+        pre.DisplayName.Value.ShouldBe("New Name");
         pre.LastLoginAt.ShouldNotBeNull();
     }
 
@@ -79,7 +80,7 @@ public class SyncEntraUserCommandHandlerTests
     {
         await using var ctx = TestAuthDbContext.Create();
         var tenantId = Guid.NewGuid();
-        var existing = User.ProvisionFromEntra(tenantId, Guid.NewGuid(), "user@example.com", "Display");
+        var existing = User.ProvisionFromEntra(TenantId.From(tenantId), EntraObjectId.From(Guid.NewGuid()), AuthTestValues.Email("user@example.com"), AuthTestValues.DisplayName("Display"));
         existing.Disable();
         ctx.Users.Add(existing);
         await ctx.SaveChangesAsync();
@@ -108,12 +109,12 @@ public class SyncEntraUserCommandHandlerTests
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        var stored = await ctx.Users.FindAsync(result.Value);
+        var stored = await ctx.Users.FindAsync(UserId.From(result.Value));
         stored.ShouldNotBeNull();
-        stored.TenantId.ShouldBe(tenantId);
-        stored.EntraOid.ShouldBe(oid);
-        stored.Email.ShouldBe("user@example.com");
-        stored.DisplayName.ShouldBe("Display");
+        stored.TenantId.Value.ShouldBe(tenantId);
+        stored.EntraOid?.Value.ShouldBe(oid);
+        stored.Email.Value.ShouldBe("user@example.com");
+        stored.DisplayName.Value.ShouldBe("Display");
         stored.IsActive.ShouldBeTrue();
         stored.IsPreProvisioned.ShouldBeFalse();
         stored.LastLoginAt.ShouldNotBeNull();

@@ -23,7 +23,7 @@ public sealed class UsersEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListUsers_WithoutPermission_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId /* no permissions */);
 
         HttpResponseMessage response = await http.GetAsync("/admin/users/");
@@ -33,7 +33,7 @@ public sealed class UsersEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListUsers_WithUsersReadPermission_Returns200()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-list")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-list")).Id.Value;
         await _factory.SeedUserAsync(tenantId, Guid.NewGuid(), "alpha@example.com");
 
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.UsersRead);
@@ -45,7 +45,7 @@ public sealed class UsersEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task PreProvisionUser_WithUsersWritePermission_Returns201()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-pre")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-pre")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.UsersWrite);
 
         HttpResponseMessage response = await http.PostAsJsonAsync(
@@ -58,7 +58,7 @@ public sealed class UsersEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task PreProvisionUser_WithUsersReadOnly_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-pre-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-pre-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.UsersRead);
 
         HttpResponseMessage response = await http.PostAsJsonAsync(
@@ -71,7 +71,7 @@ public sealed class UsersEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task DisableUser_WithUsersWritePermission_Returns204()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-disable")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-disable")).Id.Value;
         var user = await _factory.SeedUserAsync(tenantId, Guid.NewGuid(), "to-disable@example.com");
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.UsersWrite);
 
@@ -82,7 +82,7 @@ public sealed class UsersEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task GetUserById_WhenMissing_Returns404()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-missing")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "users-missing")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.UsersRead);
 
         HttpResponseMessage response = await http.GetAsync($"/admin/users/{Guid.NewGuid()}");

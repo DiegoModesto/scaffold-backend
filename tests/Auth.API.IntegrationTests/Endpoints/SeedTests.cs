@@ -22,7 +22,7 @@ public sealed class SeedTests(AuthWebApplicationFactory factory)
 
         using IServiceScope scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
-        string[] codes = await db.Permissions.Select(p => p.Code).ToArrayAsync();
+        string[] codes = [.. (await db.Permissions.Select(p => p.Code).ToListAsync()).Select(c => c.Value)];
 
         string[] expected = [.. PermissionCodes.All.Select(p => p.Code)];
         foreach (string code in expected)

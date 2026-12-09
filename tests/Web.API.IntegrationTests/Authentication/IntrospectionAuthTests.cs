@@ -89,6 +89,6 @@ public sealed class IntrospectionAuthTests
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         SampleEntity? entity = db.SampleEntities.OrderByDescending(e => e.CreatedAt).FirstOrDefault();
         entity.ShouldNotBeNull();
-        entity.TenantId.ShouldBe(tenantId);
+        entity.TenantId.Value.ShouldBe(tenantId);
     }
 }

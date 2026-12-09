@@ -23,7 +23,7 @@ public sealed class M2MClientsEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListClients_WithoutPermission_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "m2m-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "m2m-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId);
         HttpResponseMessage response = await http.GetAsync("/admin/m2m-clients/");
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -32,7 +32,7 @@ public sealed class M2MClientsEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListClients_WithReadPermission_Returns200()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "m2m-list")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "m2m-list")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.M2MClientsRead);
         HttpResponseMessage response = await http.GetAsync("/admin/m2m-clients/");
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -41,7 +41,7 @@ public sealed class M2MClientsEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task CreateClient_WithWritePermission_Returns201_WithSecret()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "m2m-create")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "m2m-create")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.M2MClientsWrite);
 
         HttpResponseMessage response = await http.PostAsJsonAsync(
@@ -63,7 +63,7 @@ public sealed class M2MClientsEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task CreateClient_WithReadOnly_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "m2m-create-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "m2m-create-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.M2MClientsRead);
 
         HttpResponseMessage response = await http.PostAsJsonAsync(

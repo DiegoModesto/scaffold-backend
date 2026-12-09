@@ -12,24 +12,25 @@ using Auth.Application.UnitTests.Infrastructure;
 using Auth.Domain.Groups;
 using Auth.Domain.Roles;
 using Auth.Domain.Users;
+using SharedKernel;
 using Shouldly;
 
 namespace Auth.Application.UnitTests.Admin.Users;
 
 public class UsersAdminHandlersTests
 {
-    private static readonly Guid TenantId = Guid.NewGuid();
+    private static readonly Guid TestTenantId = Guid.NewGuid();
     private static readonly Guid OtherTenantId = Guid.NewGuid();
 
-    private static StubTenantContext Tenant() => new(TenantId);
+    private static StubTenantContext Tenant() => new(TestTenantId);
 
     [Fact]
     public async Task ListUsers_Should_PaginateAndFilterByTenant()
     {
         await using var ctx = TestAuthDbContext.Create();
-        ctx.Users.Add(User.PreProvision(TenantId, "alice@example.com", "Alice"));
-        ctx.Users.Add(User.PreProvision(TenantId, "bob@example.com", "Bob"));
-        ctx.Users.Add(User.PreProvision(OtherTenantId, "eve@example.com", "Eve"));
+        ctx.Users.Add(User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice")));
+        ctx.Users.Add(User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("bob@example.com"), AuthTestValues.DisplayName("Bob")));
+        ctx.Users.Add(User.PreProvision(TenantId.From(OtherTenantId), AuthTestValues.Email("eve@example.com"), AuthTestValues.DisplayName("Eve")));
         await ctx.SaveChangesAsync();
 
         var handler = new ListUsersQueryHandler(ctx, Tenant());
@@ -46,8 +47,8 @@ public class UsersAdminHandlersTests
     public async Task ListUsers_Should_FilterBySearch()
     {
         await using var ctx = TestAuthDbContext.Create();
-        ctx.Users.Add(User.PreProvision(TenantId, "alice@example.com", "Alice"));
-        ctx.Users.Add(User.PreProvision(TenantId, "bob@example.com", "Bob"));
+        ctx.Users.Add(User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice")));
+        ctx.Users.Add(User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("bob@example.com"), AuthTestValues.DisplayName("Bob")));
         await ctx.SaveChangesAsync();
 
         var handler = new ListUsersQueryHandler(ctx, Tenant());
@@ -62,9 +63,9 @@ public class UsersAdminHandlersTests
     public async Task GetUserById_Should_ReturnDetail_WithRolesAndGroups()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
-        var role = Role.Create(TenantId, "Admin", "Admin role");
-        var group = Group.Create(TenantId, "Engineers", "Eng team");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
+        var role = Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin role");
+        var group = Group.Create(TenantId.From(TestTenantId), AuthTestValues.GroupName("Engineers"), "Eng team");
         ctx.Users.Add(user);
         ctx.Roles.Add(role);
         ctx.Groups.Add(group);
@@ -74,10 +75,10 @@ public class UsersAdminHandlersTests
 
         var handler = new GetUserByIdQueryHandler(ctx, Tenant());
 
-        var result = await handler.Handle(new GetUserByIdQuery(user.Id), CancellationToken.None);
+        var result = await handler.Handle(new GetUserByIdQuery(user.Id.Value), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Id.ShouldBe(user.Id);
+        result.Value.Id.ShouldBe(user.Id.Value);
         result.Value.AssignedRoles.Single().Name.ShouldBe("Admin");
         result.Value.AssignedGroups.Single().Name.ShouldBe("Engineers");
     }
@@ -105,18 +106,18 @@ public class UsersAdminHandlersTests
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        var stored = await ctx.Users.FindAsync(result.Value);
+        var stored = await ctx.Users.FindAsync(UserId.From(result.Value));
         stored.ShouldNotBeNull();
         stored.IsPreProvisioned.ShouldBeTrue();
-        stored.NetSuiteEmail.ShouldBe("alice@ns.example.com");
-        stored.TenantId.ShouldBe(TenantId);
+        stored.NetSuiteEmail?.Value.ShouldBe("alice@ns.example.com");
+        stored.TenantId.Value.ShouldBe(TestTenantId);
     }
 
     [Fact]
     public async Task PreProvision_Should_FailConflict_WhenEmailExists()
     {
         await using var ctx = TestAuthDbContext.Create();
-        ctx.Users.Add(User.PreProvision(TenantId, "alice@example.com", "Alice"));
+        ctx.Users.Add(User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice")));
         await ctx.SaveChangesAsync();
         var handler = new PreProvisionUserCommandHandler(ctx, Tenant());
 
@@ -132,13 +133,13 @@ public class UsersAdminHandlersTests
     public async Task Disable_Should_DisableUser()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.ProvisionFromEntra(TenantId, Guid.NewGuid(), "alice@example.com", "Alice");
+        var user = User.ProvisionFromEntra(TenantId.From(TestTenantId), EntraObjectId.From(Guid.NewGuid()), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var handler = new DisableUserCommandHandler(ctx, Tenant());
 
-        var result = await handler.Handle(new DisableUserCommand(user.Id), CancellationToken.None);
+        var result = await handler.Handle(new DisableUserCommand(user.Id.Value), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         user.IsActive.ShouldBeFalse();
@@ -160,13 +161,13 @@ public class UsersAdminHandlersTests
     public async Task Enable_Should_EnableUser()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var handler = new EnableUserCommandHandler(ctx, Tenant());
 
-        var result = await handler.Handle(new EnableUserCommand(user.Id), CancellationToken.None);
+        var result = await handler.Handle(new EnableUserCommand(user.Id.Value), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         user.IsActive.ShouldBeTrue();
@@ -176,32 +177,32 @@ public class UsersAdminHandlersTests
     public async Task SetNetSuiteEmail_Should_UpdateEmail()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var handler = new SetNetSuiteEmailCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new SetNetSuiteEmailCommand(user.Id, "ns@example.com"),
+            new SetNetSuiteEmailCommand(user.Id.Value, "ns@example.com"),
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        user.NetSuiteEmail.ShouldBe("ns@example.com");
+        user.NetSuiteEmail?.Value.ShouldBe("ns@example.com");
     }
 
     [Fact]
     public async Task SetNetSuiteEmail_Should_AcceptNullToClear()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
-        user.SetNetSuiteEmail("old@example.com");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
+        user.SetNetSuiteEmail(AuthTestValues.Email("old@example.com"));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var handler = new SetNetSuiteEmailCommandHandler(ctx, Tenant());
 
-        var result = await handler.Handle(new SetNetSuiteEmailCommand(user.Id, null), CancellationToken.None);
+        var result = await handler.Handle(new SetNetSuiteEmailCommand(user.Id.Value, null), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         user.NetSuiteEmail.ShouldBeNull();
@@ -211,15 +212,15 @@ public class UsersAdminHandlersTests
     public async Task AssignRole_Should_Succeed()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
-        var role = Role.Create(TenantId, "Admin", "Admin");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
+        var role = Role.Create(TenantId.From(TestTenantId), AuthTestValues.RoleName("Admin"), "Admin");
         ctx.Users.Add(user);
         ctx.Roles.Add(role);
         await ctx.SaveChangesAsync();
 
         var handler = new AssignRoleToUserCommandHandler(ctx, Tenant());
 
-        var result = await handler.Handle(new AssignRoleToUserCommand(user.Id, role.Id), CancellationToken.None);
+        var result = await handler.Handle(new AssignRoleToUserCommand(user.Id.Value, role.Id.Value), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         user.RoleIds.ShouldContain(role.Id);
@@ -229,14 +230,14 @@ public class UsersAdminHandlersTests
     public async Task AssignRole_Should_FailRoleNotFound()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var handler = new AssignRoleToUserCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new AssignRoleToUserCommand(user.Id, Guid.NewGuid()),
+            new AssignRoleToUserCommand(user.Id.Value, Guid.NewGuid()),
             CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();
@@ -247,28 +248,28 @@ public class UsersAdminHandlersTests
     public async Task RevokeRole_Should_Succeed()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
         var roleId = Guid.NewGuid();
-        user.AssignRole(roleId);
+        user.AssignRole(RoleId.From(roleId));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var handler = new RevokeRoleFromUserCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new RevokeRoleFromUserCommand(user.Id, roleId),
+            new RevokeRoleFromUserCommand(user.Id.Value, roleId),
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        user.RoleIds.ShouldNotContain(roleId);
+        user.RoleIds.ShouldNotContain(RoleId.From(roleId));
     }
 
     [Fact]
     public async Task AddToGroup_Should_Succeed()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
-        var group = Group.Create(TenantId, "Eng", "Engineering");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
+        var group = Group.Create(TenantId.From(TestTenantId), AuthTestValues.GroupName("Eng"), "Engineering");
         ctx.Users.Add(user);
         ctx.Groups.Add(group);
         await ctx.SaveChangesAsync();
@@ -276,7 +277,7 @@ public class UsersAdminHandlersTests
         var handler = new AddUserToGroupCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new AddUserToGroupCommand(user.Id, group.Id),
+            new AddUserToGroupCommand(user.Id.Value, group.Id.Value),
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
@@ -287,14 +288,14 @@ public class UsersAdminHandlersTests
     public async Task AddToGroup_Should_FailGroupNotFound()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var handler = new AddUserToGroupCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new AddUserToGroupCommand(user.Id, Guid.NewGuid()),
+            new AddUserToGroupCommand(user.Id.Value, Guid.NewGuid()),
             CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();
@@ -305,19 +306,19 @@ public class UsersAdminHandlersTests
     public async Task RemoveFromGroup_Should_Succeed()
     {
         await using var ctx = TestAuthDbContext.Create();
-        var user = User.PreProvision(TenantId, "alice@example.com", "Alice");
+        var user = User.PreProvision(TenantId.From(TestTenantId), AuthTestValues.Email("alice@example.com"), AuthTestValues.DisplayName("Alice"));
         var groupId = Guid.NewGuid();
-        user.AddToGroup(groupId);
+        user.AddToGroup(GroupId.From(groupId));
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 
         var handler = new RemoveUserFromGroupCommandHandler(ctx, Tenant());
 
         var result = await handler.Handle(
-            new RemoveUserFromGroupCommand(user.Id, groupId),
+            new RemoveUserFromGroupCommand(user.Id.Value, groupId),
             CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        user.GroupIds.ShouldNotContain(groupId);
+        user.GroupIds.ShouldNotContain(GroupId.From(groupId));
     }
 }

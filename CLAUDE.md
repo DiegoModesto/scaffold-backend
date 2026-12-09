@@ -1,8 +1,12 @@
-# CLAUDE.md — AI Agent Instructions
+# CLAUDE.md
 
-This file is the **single source of truth for AI coding agents** (Claude Code, Cursor, Copilot, Aider, etc.) working on this repository. Read it end-to-end before making changes.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-> `AGENTS.md` and `.github/copilot-instructions.md` point here. Update this file — not the pointers.
+It is the **single source of truth for AI coding agents** (Claude Code, Cursor, Copilot, Aider, etc.) working on this repository. Read it end-to-end before making changes.
+
+> `AGENTS.md`, `.github/copilot-instructions.md` and `.cursor/rules/project.mdc` point here. Update this file — not the pointers.
+>
+> Companion: `docs/AGENT_GUIDE.md` explains how the assembled system behaves at runtime (SSO topology, trust boundaries, request flow through Gateway → Web.API / Auth.API). Read it before touching auth, Gateway, or BFF code. Rule precedence: this file > `AGENT_GUIDE.md` > inline comments.
 
 ---
 
@@ -28,6 +32,8 @@ Web.API    ──► Infra ──► Application ──► Domain ──► Shar
 Web.Blazor ──► Infra
 CronJobs   ──► Infra
 Worker     ──► Infra
+Gateway    ──► Infra
+Auth.API   ──► Auth.Infra ──► Auth.Application ──► Auth.Domain ──► SharedKernel   (also references Infra)
 ```
 
 **Hard rules:**
@@ -41,6 +47,7 @@ Worker     ──► Infra
 | All `IEndpoint` implementations must be `sealed` | Same | NetArchTest |
 | Endpoints inject the **handler interface**, never the concrete class | Otherwise the `ValidationDecorator` is bypassed | Manual (see §5) |
 | Concrete `IMessagePublisher` implementations must live in `Infra` (not `Application`/`Worker`/`CronJobs`/`Web.API`/`Web.Blazor`) | Multiple entrypoints share a single broker abstraction | NetArchTest |
+| Aggregates expose no `string`/`Guid`: typed ids + value objects; private ctor, no public setters (§12 "Rich domain") | Illegal states unrepresentable; the template is copied by every fork | `DomainModelTests` |
 | OpenTelemetry wiring lives in `Infra.Observability` and is consumed by every entrypoint via `AddOpenTelemetryObservability(...)` | One source of truth for traces/metrics across services | Manual |
 
 **If you need to break one of these rules, stop and justify it in a PR description — don't silently disable the test.**
@@ -135,14 +142,17 @@ tests/
 │   ├── Behaviors/                   # ValidationDecoratorTests
 │   └── SampleEntities/              # Handler + Validator tests
 ├── Web.API.IntegrationTests/
-│   ├── Architecture/                # NetArchTest rules (covers Auth.* projects too)
+│   ├── Architecture/                # NetArchTest + CodeOrganization (src/**) + DomainModelTests (Domain + Auth.Domain)
+│   ├── Database/                    # ApplicationDbContextModelTests (schema-drift guard)
 │   ├── Endpoints/                   # End-to-end via WebApplicationFactory
 │   ├── Infrastructure/              # CustomWebApplicationFactory (EF InMemory + JWT)
 │   └── Middleware/                  # GlobalExceptionHandlingMiddleware tests
 ├── Auth.Domain.UnitTests/           # Auth aggregate tests
 ├── Auth.Application.UnitTests/      # Auth handler/validator tests
 ├── Auth.API.IntegrationTests/       # WebApplicationFactory + Postgres/Redis Testcontainers + WireMock Entra
-└── Gateway.IntegrationTests/        # YARP introspection cache + forwarded identity tests
+├── Gateway.IntegrationTests/        # YARP introspection cache + forwarded identity tests
+├── Web.Blazor.IntegrationTests/     # BFF auth (cookie/OIDC, token store) + admin pages
+└── Shared/AuthTestValues.cs         # Valid Auth value objects for test arrangement (linked, not a project)
 ```
 
 ---
@@ -153,19 +163,24 @@ tests/
 # build / test
 dotnet restore
 dotnet build BaseProjectScaffold.sln
-dotnet test BaseProjectScaffold.sln                                    # 35+ tests across 3 suites
+dotnet test BaseProjectScaffold.sln                                    # all 8 test projects
 dotnet test tests/Application.UnitTests/Application.UnitTests.csproj   # unit only
+dotnet test tests/Web.API.IntegrationTests                             # integration + architecture rules (no Docker)
 dotnet test --filter "FullyQualifiedName~<TestName>"                   # single test
+# Auth.API / Gateway / Web.Blazor integration tests use Testcontainers (Postgres/Redis) — Docker must be running.
 
 # run
 dotnet run --project src/EntryPoints/Web.API
 dotnet run --project src/EntryPoints/Web.Blazor
 dotnet run --project src/EntryPoints/CronJobs
 dotnet run --project src/EntryPoints/Worker
+dotnet run --project src/EntryPoints/Auth.API
+dotnet run --project src/EntryPoints/Gateway
 
-# local infra (postgres + rabbitmq + seq)
-docker compose up -d
-docker compose up -d postgres rabbitmq seq     # infra only, run API from IDE
+# local infra
+bash scripts/generate-dev-saml-cert.sh          # one-time: dev NetSuite SAML cert (compose mounts it into auth.api)
+docker compose up -d                            # everything
+docker compose up -d postgres auth-postgres rabbitmq redis seq   # infra only, run services from IDE
 
 # EF Core migrations
 dotnet ef migrations add <Name> \
@@ -173,6 +188,11 @@ dotnet ef migrations add <Name> \
   --output-dir Database/Migrations
 dotnet ef database update \
   --project src/Infra --startup-project src/EntryPoints/Web.API
+# ⚠️ Web.API does not reference Microsoft.EntityFrameworkCore.Design yet, so the two commands above
+#    fail with "startup project doesn't reference ...Design". Auth.Infra has a design-time factory:
+#    dotnet ef migrations add <Name> --project src/Auth.Infra --output-dir Database/Migrations
+# To check a mapping change does NOT need a migration, run the model-drift tests instead:
+dotnet test --filter "FullyQualifiedName~DbContextModelTests"
 
 # format / lint (SonarAnalyzer runs during build)
 dotnet format BaseProjectScaffold.sln
@@ -185,6 +205,8 @@ dotnet format BaseProjectScaffold.sln
 ## 5. How to add a new use case (canonical flow)
 
 Replace `<Feature>` with the aggregate/feature name (e.g. `Orders`) and `<Action>` with the action (e.g. `Create`, `GetById`, `List`, `Update`).
+
+**Start with the domain (§5.3).** The flow below assumes the aggregate, its typed id and its value objects already exist. `SampleEntity` is the reference implementation of every snippet here — copy its shape.
 
 ### 5.1 Command / write flow
 
@@ -202,6 +224,7 @@ Replace `<Feature>` with the aggregate/feature name (e.g. `Orders`) and `<Action
 2. **Validator** — same folder, `<Action><Feature>CommandValidator.cs`:
 
    ```csharp
+   using Domain.<Feature>;
    using FluentValidation;
 
    namespace Application.<Feature>.<Action>;
@@ -211,16 +234,20 @@ Replace `<Feature>` with the aggregate/feature name (e.g. `Orders`) and `<Action
    {
        public <Action><Feature>CommandValidator()
        {
-           RuleFor(c => c.Name).NotEmpty().MaximumLength(200);
+           // Mirror the value object's rule through its public constant — never restate the number.
+           RuleFor(c => c.Name).NotEmpty().MaximumLength(<Feature>Name.MaxLength);
        }
    }
    ```
 
    Validator stays `internal` — `AddValidatorsFromAssembly(..., includeInternalTypes: true)` picks it up.
 
+   The rule lives in **both** places on purpose: the validator produces an aggregated 400 with every failure; the value object guarantees the invariant even when a caller bypasses the validator (a job, a seeder, another entrypoint).
+
 3. **Handler** — same folder, `<Action><Feature>CommandHandler.cs`:
 
    ```csharp
+   using Application.Abstractions.Authentication;
    using Application.Abstractions.Data;
    using Application.Abstractions.Messaging;
    using Domain.<Feature>;
@@ -228,18 +255,32 @@ Replace `<Feature>` with the aggregate/feature name (e.g. `Orders`) and `<Action
 
    namespace Application.<Feature>.<Action>;
 
-   public sealed class <Action><Feature>CommandHandler(IApplicationDbContext dbContext)
+   public sealed class <Action><Feature>CommandHandler(
+       IApplicationDbContext dbContext,
+       IUserContext userContext)
        : ICommandHandler<<Action><Feature>Command, Guid>
    {
        public async Task<Result<Guid>> Handle(
            <Action><Feature>Command command,
            CancellationToken cancellationToken)
        {
-           // no manual validation — ValidationDecorator already ran
-           var entity = new <Feature> { Id = Guid.NewGuid(), Name = command.Name, CreatedAt = DateTimeOffset.UtcNow };
+           Guid tenantId = userContext.TenantId
+               ?? throw new InvalidOperationException("TenantId is required.");
+
+           // The command carries primitives (boundary); the domain only accepts value objects.
+           // A VO failure is returned as a Result — never thrown.
+           Result<<Feature>Name> name = <Feature>Name.Create(command.Name);
+           if (name.IsFailure)
+           {
+               return Result.Failure<Guid>(name.Error);
+           }
+
+           var entity = <Feature>.Create(TenantId.From(tenantId), name.Value, command.Description);
+
            dbContext.<Feature>s.Add(entity);
            await dbContext.SaveChangesAsync(cancellationToken);
-           return entity.Id;
+
+           return entity.Id.Value;   // unwrap at the boundary: the response stays a bare Guid
        }
    }
    ```
@@ -305,25 +346,41 @@ public async Task<Result<<Feature>Response>> Handle(
     Get<Feature>ByIdQuery query,
     CancellationToken cancellationToken)
 {
+    var id = <Feature>Id.From(query.Id);                     // wrap the boundary Guid once
+
     <Feature>Response? response = await dbContext.<Feature>s
-        .Where(e => e.Id == query.Id && !e.IsDeleted)       // always filter IsDeleted
-        .Select(e => new <Feature>Response(e.Id, e.Name))
+        .Where(e => e.Id == id && !e.IsDeleted)              // compare typed values whole; always filter IsDeleted
+        .Select(e => new <Feature>Response(e.Id.Value, e.Name.Value))   // `.Value` only in the final projection
         .FirstOrDefaultAsync(cancellationToken);
 
     return response is null
-        ? Result.Failure<<Feature>Response>(<Feature>Errors.NotFound(query.Id))
+        ? Result.Failure<<Feature>Response>(<Feature>Errors.NotFound(id))
         : response;
 }
 ```
 
+LINQ rules for typed properties (they are EF `ValueConverter`s — opaque to the translator):
+
+| Need | Write | Not |
+|---|---|---|
+| Equality filter | `e.Id == id`, `u.Email == email.Value` | `e.Id.Value == query.Id` |
+| Text search / ordering | `((string)u.Email).Contains(s)`, `.OrderBy(u => (string)u.Email)` | `u.Email.Value.Contains(s)`, `.OrderBy(u => u.Email)` (InMemory cannot order a record) |
+| `IN (...)` | `RoleId[] ids = [..]; ids.Contains(r.Id)` | a `Guid[]` against a typed column |
+| Project a non-null VO/id | `.Select(e => new Dto(e.Id.Value, e.Name.Value))` | — |
+| Project a **nullable** typed id | select it whole (`g.EntraGroupId`), unwrap after `ToListAsync` (`g.EntraGroupId?.Value`) | `g.EntraGroupId.Value.Value` inside `Select` (throws on InMemory) |
+
 ### 5.3 Domain entity + EF configuration
 
-- `src/Domain/<Feature>/<Feature>.cs` — inherits `Entity` (gets `CreatedAt`, `DeletedAt`, `IsDeleted`)
-- `src/Domain/<Feature>/<Feature>Errors.cs` — static class with `Error.NotFound`, `Error.Validation`, etc.
-- `src/Infra/Config/<Feature>Configuration.cs` — inherits `AbstractConfiguration<<Feature>>`
+Reference implementation: `src/Domain/SampleEntities/`. Rules in §12 "Rich domain".
+
+- `src/Domain/<Feature>/<Feature>Id.cs` — `readonly record struct <Feature>Id(Guid Value) : IStronglyTypedId<<Feature>Id, Guid>, IParsable<<Feature>Id>` with `New()` (`Guid.CreateVersion7()`) and `From(Guid)`. Copy `SampleEntityId` verbatim and rename.
+- `src/Domain/<Feature>/<Feature>Name.cs` (one file per business concept with a rule) — `sealed record : IValueObject<string>`, **private** constructor, `public const int MaxLength`, `static Result<<Feature>Name> Create(string?)`, `explicit operator string`. Copy `SampleEntityName`.
+- `src/Domain/<Feature>/<Feature>.cs` — inherits `Entity`; implements `ITenantOwned` if it has a `TenantId`. **Private** parameterless constructor, `{ get; private set; }` everywhere, a static factory (`Create`/`Register`/…) that calls `MarkCreated()`, and behaviour methods (`Rename`, `Deactivate`, …) instead of setters. Soft delete is `entity.MarkDeleted()`.
+- `src/Domain/<Feature>/<Feature>Errors.cs` — static class: `NotFound(<Feature>Id id)`, plus one `Error.Validation` per VO rule (`<Feature>.NameRequired`, `<Feature>.NameTooLong`).
+- `src/Infra/Config/<Feature>Configuration.cs` — inherits `AbstractConfiguration<<Feature>>`. **No `HasConversion`**: `MapValueObjects()` in the DbContext's `ConfigureConventions` registers a converter for every `IStronglyTypedId` / `IValueObject` by assembly scan. Use the VO constant for lengths: `HasMaxLength(<Feature>Name.MaxLength)`.
 - `src/Infra/Database/ApplicationDbContext.cs` — add `DbSet<<Feature>> <Feature>s { get; set; }`
 - `src/Application/Abstractions/Data/IApplicationDbContext.cs` — expose the same `DbSet`
-- Create an EF migration (see §4)
+- Create an EF migration (see §4). `ApplicationDbContextModelTests` / `AuthDbContextModelTests` go red until you do.
 
 ---
 
@@ -368,7 +425,9 @@ services.TryDecorate(typeof(ICommandHandler<>),  typeof(ValidationDecorator.Comm
 ### Unit tests (`Application.UnitTests`, `Domain.UnitTests`)
 
 - Use `Shouldly` for assertions (`result.IsSuccess.ShouldBeTrue()`).
-- Use `Moq` for `IApplicationDbContext`; use EF InMemory (`Microsoft.EntityFrameworkCore.InMemory`) when you need actual `DbSet` query support (see `GetSampleEntityByIdQueryHandlerTests` for the pattern — define a nested `TestDbContext`).
+- Use `Moq` for `IApplicationDbContext`; use EF InMemory (`Microsoft.EntityFrameworkCore.InMemory`) when you need actual `DbSet` query support. Use the **production** context over InMemory (`new ApplicationDbContext(inMemoryOptions)` — see `GetSampleEntityByIdQueryHandlerTests`; Auth uses `TestAuthDbContext`). A hand-rolled `DbContext` without `MapValueObjects()` makes EF treat value objects as entities ("No suitable constructor was found for the type 'XName'").
+- Build domain objects through their factories, never object initializers. Auth tests get valid value objects from `AuthTestValues` (`tests/Shared/AuthTestValues.cs`, linked into every Auth test project): `User.PreProvision(TenantId.From(tenantId), AuthTestValues.Email("a@b.com"), AuthTestValues.DisplayName("A"))`.
+- Assert on the primitive: `user.Email.Value.ShouldBe("a@b.com")`, `result.Value.ShouldBe(user.Id.Value)`. `FindAsync` takes the typed key: `ctx.Users.FindAsync(UserId.From(result.Value))`.
 - Test class naming: `<SystemUnderTest>Tests`. Method naming: `Should_<ExpectedOutcome>_When<Condition>` or `<Method>_Should_<Outcome>`.
 - AAA (Arrange-Act-Assert) with blank lines between sections.
 - No test should touch the network, disk, or real database.
@@ -383,7 +442,9 @@ services.TryDecorate(typeof(ICommandHandler<>),  typeof(ValidationDecorator.Comm
 
 ### Architecture tests
 
-Assembly-level rules (dependencies, sealed) live in `ArchitectureTests.cs` (NetArchTest). Source-layout rules (DTO folders, one record per file — §12) live in `CodeOrganizationTests.cs`, which reads `src/**/*.cs` directly so it also covers `Auth.*`, `Web.Blazor` and `Gateway` without referencing them.
+Assembly-level rules (dependencies, sealed) live in `ArchitectureTests.cs` (NetArchTest); the Auth equivalents live in `tests/Auth.API.IntegrationTests/Architecture/ArchitectureTests.cs`. Source-layout rules (DTO folders, one record per file, DTO-named types must be records — §12) live in `CodeOrganizationTests.cs`, which reads `src/**/*.cs` directly so it also covers `Auth.*`, `Web.Blazor` and `Gateway` without referencing them. Domain-shape rules (§12 "Rich domain") live in `DomainModelTests.cs` and cover `Domain` + `Auth.Domain`.
+
+Schema drift is guarded by `ApplicationDbContextModelTests` (Web.API.IntegrationTests) and `AuthDbContextModelTests` (Auth.API.IntegrationTests): `HasPendingModelChanges()` against the latest migration snapshot, no database needed. Any mapping change that alters a column turns them red until a migration is added.
 
 Add new rules to `ArchitectureTests.cs` whenever you introduce a new convention (e.g. "all validators end with `Validator`", "no `DateTime.Now` in Domain").
 
@@ -483,9 +544,9 @@ Cross-cutting RabbitMQ infrastructure lives here so all four entrypoints share i
 ### Web.Blazor (`src/EntryPoints/Web.Blazor`)
 
 - Blazor Server with Interactive Server render mode (`AddInteractiveServerComponents` + `AddInteractiveServerRenderMode`).
-- References `Application` and `Infra` directly so razor components can inject `ICommandHandler<,>` / `IQueryHandler<,>` and dispatch through the same validation pipeline as Web.API.
-- Razor components must inject the **handler interface**, never the concrete class — same rule as endpoints (§5.1 step 4).
-- Auth/session is up to you; the scaffold wires `AddInfrastructure` (which adds JWT bearer) for parity but you may swap to cookie auth for an interactive UI.
+- It is a **BFF**, not a direct consumer of the Application layer: it references only `Infra` (for OpenTelemetry), has no DbContext / handlers, and does not call `AddInfrastructure`. Data comes from Auth.API admin endpoints through the Gateway via `IAdminGatewayClient`.
+- Auth is cookie session + OIDC (code + PKCE) against Auth.API (`BffAuthenticationExtensions`); access/refresh tokens live server-side in Redis (`RedisTokenStore`), never in the browser.
+- Tests: `tests/Web.Blazor.IntegrationTests`.
 
 ---
 
@@ -537,6 +598,33 @@ Local dev: point an OpenTelemetry collector at `http://localhost:4317` and set `
   | Other entrypoint-internal records | `<Area>/Dtos/` | `<Api>.<Area>.Dtos` |
 
   `Domain`, `Auth.Domain` and `SharedKernel` are exempt — records there are value objects / building blocks (`Error`), not DTOs. Enforced by `tests/Web.API.IntegrationTests/Architecture/CodeOrganizationTests.cs`, which scans every `.cs` file under `src/`.
+
+  A type named like a DTO (`*Response`, `*Request`, `*Dto`, `*Summary`, `*Ref`) **must be a `record`** — a `class`/`struct` with that suffix fails `DtoNamedTypes_Should_BeRecords`, because it would otherwise escape every rule above. Options classes (`*Options`) are not DTOs and stay mutable classes.
+
+### Rich domain — no primitive obsession
+
+Every concept with identity or a business rule gets its own type in the domain. `string` / `Guid` on an aggregate is a bug unless it is on the allowlist. Enforced by `tests/Web.API.IntegrationTests/Architecture/DomainModelTests.cs` (covers `Domain` + `Auth.Domain`).
+
+**Two shapes, nothing else:**
+
+| | Strongly-typed id | Business value object |
+|---|---|---|
+| Use for | identity: `UserId`, `RoleId`, `TenantId`, external ids like `EntraObjectId` | a concept with a rule: `Email`, `RoleName`, `RedirectUri`, `PermissionCode` |
+| Shape | `readonly record struct XId(Guid Value) : IStronglyTypedId<XId, Guid>, IParsable<XId>` | `sealed record X : IValueObject<string>` with a **private** ctor |
+| Construction | `XId.New()` (`Guid.CreateVersion7()`), `XId.From(guid)` — no validation, ids are opaque | `static Result<X> Create(string?)` — never throws; `public const int MaxLength` for validators and EF |
+| Extras | `IParsable` makes `MapGet("x/{id}", (XId id) => …)` bind | `explicit operator string` for LINQ text search |
+| EF mapping | automatic `ValueConverter` via `MapValueObjects()` — same column, no migration | same; rehydrated through the private ctor (reads skip `Create`, so tightening a rule never makes old rows unreadable) |
+| Where | `<Feature>/` next to the aggregate; shared across features → `Auth.Domain/Common/`; shared across bounded contexts → `SharedKernel` (`TenantId`) | same |
+
+**Rules:**
+
+- **No `ValueObject` base class.** `record` already gives structural equality.
+- Aggregates: private parameterless ctor, no public setters, static factory, behaviour methods. Tenant-scoped aggregates implement `ITenantOwned` (the tenant guard in `AuthDbContext` depends on it — never go back to a `"TenantId"` string lookup).
+- **The boundary keeps primitives.** Commands, queries, request bodies and response DTOs carry `Guid` / `string`; the HTTP contract never changes shape. Handlers wrap on the way in (`RoleId.From(command.Id)`, `RoleName.Create(command.Name)`) and unwrap on the way out (`role.Id.Value`).
+- Application abstractions that talk about domain concepts take the domain types: `ITenantContext.TenantId` is a `TenantId`, `IPermissionResolver` takes `TenantId`/`UserId` and returns `PermissionCode`s, `IClientSecretHasher` returns a `ClientSecretHash`.
+- **Not everything becomes a VO.** A wrapper must buy an invariant. Free text whose only rule is a max length (`Description`) and forensic data that must never be rejected (audit `Ip`/`UserAgent`/`Detail`) stay primitive — and go on `DomainModelTests.PrimitiveAllowlist` with the reason. A stale allowlist entry also fails the build.
+- If composing several `Result<VO>` in one handler gets verbose in many handlers, add a `Result.Combine` helper then — not before (§15).
+- `SharedKernel.Json.StronglyTypedIdJsonConverterFactory` serializes typed ids as bare GUIDs. It is not registered anywhere yet because no DTO carries a typed id; register it in the entrypoint's JSON options the day one does.
 - Classes for handlers (`public sealed class`).
 - `internal` for validators, endpoints, and EF configurations (the `InternalsVisibleTo` attribute exposes them to tests).
 - Primary constructors are preferred (`public sealed class Foo(IDep dep) : IBar`).
@@ -577,6 +665,15 @@ Local dev: point an OpenTelemetry collector at `http://localhost:4317` and set `
 | `NetSuite SAML is not configured` thrown at runtime | One of `NetSuite__AccountId / SamlAcsUrl / SamlAudience / SamlIssuer / SamlSigningCertificatePath` is empty | Configure all five — `NetSuiteSamlOptions.IsConfigured` checks the set as a whole |
 | Gateway / Web.API calls `/connect/introspect` on every request even with Redis configured | The introspection cache handler is not attached to OpenIddict's HttpClient. OpenIddict doesn't expose a `DelegatingHandler` API and its IHttpClientFactory client name is internal (6.x used the bare assembly name; 7.x changed it) | Always wire the cache through `AddIntrospectionResponseCache(...)` — it registers `IntrospectionCacheHandlerFilter`, which matches the `OpenIddict.Validation.SystemNetHttp` name **prefix**. Never `PostConfigure<HttpClientFactoryOptions>` an exact client name. `Gateway.IntegrationTests` `CacheBehaviorTests` guards this |
 | Auth.API tests (or local token issuance) hang forever on macOS at the first successful `/connect/token` | `AddDevelopmentSigningCertificate()` / `AddDevelopmentEncryptionCertificate()` read the macOS Keychain; after the `dotnet` host binary changes (new SDK) the Keychain waits on an access prompt | Tests set `OpenIddict__UseEphemeralKeys=true` (in-memory keys). Locally, approve the Keychain prompt once, or set the same flag |
+| `No suitable constructor was found for the type 'XName'` (EF) | A `DbContext` without `MapValueObjects()` in `ConfigureConventions` (typically a hand-rolled test context) maps the value object as an entity | Use the production context over InMemory, or add `configurationBuilder.MapValueObjects(...)` |
+| `The LINQ expression ... could not be translated` on a VO / typed id | `.Value` used inside `Where`/`OrderBy` — the converter makes the property opaque | Compare whole (`u.Email == email`) or cast (`((string)u.Email).Contains(s)`); `.Value` only in the final `Select` |
+| `Nullable object must have a value` from a list query | A nullable typed id unwrapped inside `Select` (`g.EntraGroupId.Value.Value`) | Select it whole, unwrap after `ToListAsync` (`g.EntraGroupId?.Value`) |
+| InMemory throws when ordering by a VO | `OrderBy(u => u.Email)` compares records, which aren't `IComparable` | `OrderBy(u => (string)u.Email)` |
+| `The key value ... was of type 'Guid', which does not match the property type of 'UserId'` | `FindAsync(guid)` on a typed key | `FindAsync(UserId.From(guid))` |
+| `TenantId.From(...)` does not compile inside a test class | The class has a field/property named `TenantId` that shadows the type | Rename the field (`TestTenantId`) |
+| ComplexProperty looks tempting for VOs | EF InMemory does not support complex types at all (save, materialize or query) — ~16 test files would break | VOs use `ValueConverter` (decided in the rich-domain spike, see `docs/superpowers/specs/2026-09-02-rich-domain-value-objects-design.md`) |
+| `"/path"` accepted as an absolute URI | On Unix `Uri.TryCreate("/path", UriKind.Absolute, …)` succeeds as `file:///path` | Check the scheme too (`RedirectUri` requires http/https) |
+| `*DbContextModelTests` red after a refactor | The EF model no longer matches the latest migration snapshot | If the column change is intended, add a migration; if not (e.g. a VO converter renamed a column), fix the mapping |
 | `CS0234: 'Embedded' does not exist in namespace 'Microsoft.Extensions.Validation'` in `Web.Blazor.GlobalUsings.g.cs` | An editor build host (e.g. VS Code C# Dev Kit) running an older SDK (.NET 10) writes into the same `obj/` and its Razor targets add that global using | Point the editor at the .NET 11 SDK (install it system-wide and restart the editor), then rebuild. Not a code problem |
 
 ---
@@ -595,7 +692,7 @@ Local dev: point an OpenTelemetry collector at `http://localhost:4317` and set `
    - Endpoints under `src/EntryPoints/Web.API/Endpoints/SampleEntity/`
    - Tests in all three test projects
    - `IApplicationDbContext.SampleEntities` and `ApplicationDbContext.SampleEntities`
-3. Update `Jwt:Issuer` / `Jwt:Audience` defaults.
+3. Update the OpenIddict client ids / secrets seeded by `OpenIddictClientSeedHostedService` (`bff-blazor`, `web-api`, `gateway`) and the matching `Auth__*` env vars.
 4. Update `compose.yaml` service names, DB name, ports.
 5. Generate a fresh initial migration.
 6. Rewrite `README.md` for the new project (keep the shape: EN + PT + Mermaid flow).

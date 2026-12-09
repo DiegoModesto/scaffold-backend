@@ -15,7 +15,7 @@ public sealed class FailureFlowsTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task Token_Rejects_InvalidClientSecret()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ff-bad-secret")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ff-bad-secret")).Id.Value;
         const string clientId = "ff-bad-secret-client";
         await _factory.SeedM2MClientAsync(tenantId, clientId, "correct-secret", "api:web");
 
@@ -36,7 +36,7 @@ public sealed class FailureFlowsTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task Token_Rejects_InactiveClient()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ff-inactive")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ff-inactive")).Id.Value;
         const string clientId = "ff-inactive-client";
         const string secret = "ff-inactive-secret";
         await _factory.SeedM2MClientAsync(tenantId, clientId, secret, "api:web");
@@ -76,7 +76,7 @@ public sealed class FailureFlowsTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task Introspect_ReturnsInactive_AfterRevocation()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ff-revoke")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ff-revoke")).Id.Value;
         const string clientId = "ff-revoke-client";
         const string secret = "ff-revoke-secret";
         await _factory.SeedM2MClientAsync(tenantId, clientId, secret, "api:web");

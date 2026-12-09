@@ -22,7 +22,7 @@ public sealed class PermissionsEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListPermissions_WithoutPermission_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "perms-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "perms-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId);
         HttpResponseMessage response = await http.GetAsync("/admin/permissions/");
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -33,7 +33,7 @@ public sealed class PermissionsEndpointTests(AuthWebApplicationFactory factory)
     {
         // Listing the permission catalog is gated by roles.read because it is primarily
         // used during role configuration; see PermissionsEndpoints for the documented choice.
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "perms-200")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "perms-200")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.RolesRead);
         HttpResponseMessage response = await http.GetAsync("/admin/permissions/");
         response.StatusCode.ShouldBe(HttpStatusCode.OK);

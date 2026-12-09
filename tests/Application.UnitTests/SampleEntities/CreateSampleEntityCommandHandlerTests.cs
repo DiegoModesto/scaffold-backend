@@ -4,6 +4,7 @@ using Application.SampleEntities.Create;
 using Domain.SampleEntities;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using SharedKernel;
 using Shouldly;
 
 namespace Application.UnitTests.SampleEntities;
@@ -37,10 +38,28 @@ public class CreateSampleEntityCommandHandlerTests
 
         result.IsSuccess.ShouldBeTrue();
         sampleEntities.ShouldHaveSingleItem();
-        sampleEntities[0].Name.ShouldBe("Valid Name");
-        sampleEntities[0].TenantId.ShouldBe(tenantId);
-        sampleEntities[0].Id.ShouldBe(result.Value);
+        sampleEntities[0].Name.Value.ShouldBe("Valid Name");
+        sampleEntities[0].TenantId.ShouldBe(TenantId.From(tenantId));
+        sampleEntities[0].Id.Value.ShouldBe(result.Value);
         dbContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_Should_ReturnValidationFailure_WhenNameIsBlank()
+    {
+        var dbContext = new Mock<IApplicationDbContext>();
+        var userContext = new Mock<IUserContext>();
+        userContext.SetupGet(u => u.TenantId).Returns(Guid.NewGuid());
+
+        var handler = new CreateSampleEntityCommandHandler(dbContext.Object, userContext.Object);
+
+        var result = await handler.Handle(
+            new CreateSampleEntityCommand("   ", "desc"),
+            CancellationToken.None);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe("SampleEntity.NameRequired");
+        dbContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

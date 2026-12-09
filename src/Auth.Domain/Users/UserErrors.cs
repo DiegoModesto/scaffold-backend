@@ -16,7 +16,7 @@ public static class UserErrors
         "User.EmailAlreadyTaken",
         "A user with the same email already exists in this tenant.");
 
-    public static Error NotFound(Guid id) => Error.NotFound(
+    public static Error NotFound(UserId id) => Error.NotFound(
         "User.NotFound",
         $"The user with id '{id}' was not found.");
 }

@@ -17,7 +17,7 @@ public sealed class ClientCredentialsTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task Token_ClientCredentials_IssuesAccessToken_ForActiveM2MClient()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ccg-tenant")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ccg-tenant")).Id.Value;
         const string clientId = "ccg-client-issue";
         const string secret = "ccg-secret-issue";
         await _factory.SeedM2MClientAsync(tenantId, clientId, secret, "api:web");
@@ -34,7 +34,7 @@ public sealed class ClientCredentialsTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task Introspection_ReturnsActive_ForFreshAccessToken()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ccg-introspect")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ccg-introspect")).Id.Value;
         const string clientId = "ccg-client-introspect";
         const string secret = "ccg-secret-introspect";
         await _factory.SeedM2MClientAsync(tenantId, clientId, secret, "api:web");
@@ -53,7 +53,7 @@ public sealed class ClientCredentialsTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task Token_ClientCredentials_Honors_RequestedScopes()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ccg-scopes")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "ccg-scopes")).Id.Value;
         const string clientId = "ccg-client-scopes";
         const string secret = "ccg-secret-scopes";
         await _factory.SeedM2MClientAsync(tenantId, clientId, secret, "api:web", "api:auth");

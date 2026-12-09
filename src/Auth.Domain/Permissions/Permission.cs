@@ -4,22 +4,29 @@ namespace Auth.Domain.Permissions;
 
 public sealed class Permission : Entity
 {
+    public const int DescriptionMaxLength = 500;
+
     private Permission()
     {
     }
 
-    public Guid Id { get; private set; }
-    public string Code { get; private set; } = string.Empty;
+    public PermissionId Id { get; private set; }
+
+    public PermissionCode Code { get; private set; } = null!;
+
     public string Description { get; private set; } = string.Empty;
 
-    public static Permission Create(string code, string description)
+    public static Permission Create(PermissionCode code, string description)
     {
-        return new Permission
+        var permission = new Permission
         {
-            Id = Guid.NewGuid(),
+            Id = PermissionId.New(),
             Code = code,
             Description = description,
-            CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        permission.MarkCreated();
+
+        return permission;
     }
 }

@@ -19,26 +19,26 @@ public sealed class ListM2MClientsQueryHandler(IAuthDbContext db, ITenantContext
     {
         int page = query.Page < 1 ? 1 : query.Page;
         int pageSize = query.PageSize is < 1 or > 200 ? 50 : query.PageSize;
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
 
         IQueryable<M2MClient> q = db.M2MClients.Where(c => c.TenantId == tenantId && !c.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             string s = query.Search.Trim();
-            q = q.Where(c => c.ClientId.Contains(s) || c.DisplayName.Contains(s));
+            q = q.Where(c => ((string)c.ClientId).Contains(s) || ((string)c.DisplayName).Contains(s));
         }
 
         int total = await q.CountAsync(cancellationToken);
 
         List<M2MClient> rows = await q
-            .OrderBy(c => c.ClientId)
+            .OrderBy(c => (string)c.ClientId)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 
         var items = rows
-            .Select(c => new M2MClientSummary(c.Id, c.ClientId, c.DisplayName, c.IsActive, [.. c.AllowedScopes]))
+            .Select(c => new M2MClientSummary(c.Id.Value, c.ClientId.Value, c.DisplayName.Value, c.IsActive, [.. c.AllowedScopes]))
             .ToList();
 
         return new PagedResponse<M2MClientSummary>(items, page, pageSize, total);

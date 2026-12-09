@@ -16,22 +16,23 @@ public sealed class DeactivateM2MClientCommandHandler(
 {
     public async Task<Result> Handle(DeactivateM2MClientCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var clientId = M2MClientId.From(command.Id);
 
         M2MClient? client = await db.M2MClients.FirstOrDefaultAsync(
-            c => c.Id == command.Id && c.TenantId == tenantId && !c.IsDeleted,
+            c => c.Id == clientId && c.TenantId == tenantId && !c.IsDeleted,
             cancellationToken);
 
         if (client is null)
         {
-            return Result.Failure(M2MClientErrors.NotFound(command.Id));
+            return Result.Failure(M2MClientErrors.NotFound(clientId));
         }
 
         client.Deactivate();
         await db.SaveChangesAsync(cancellationToken);
 
         // Remove the OpenIddict mirror so existing tokens cannot be refreshed.
-        object? app = await openIddictApps.FindByClientIdAsync(client.ClientId, cancellationToken);
+        object? app = await openIddictApps.FindByClientIdAsync(client.ClientId.Value, cancellationToken);
         if (app is not null)
         {
             await openIddictApps.DeleteAsync(app, cancellationToken);

@@ -23,7 +23,7 @@ public sealed class GroupsEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListGroups_WithoutPermission_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "groups-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "groups-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId);
 
         HttpResponseMessage response = await http.GetAsync("/admin/groups/");
@@ -33,7 +33,7 @@ public sealed class GroupsEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task ListGroups_WithGroupsReadPermission_Returns200()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "groups-list")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "groups-list")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.GroupsRead);
 
         HttpResponseMessage response = await http.GetAsync("/admin/groups/");
@@ -43,7 +43,7 @@ public sealed class GroupsEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task CreateGroup_WithGroupsWritePermission_Returns201()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "groups-create")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "groups-create")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.GroupsWrite);
 
         HttpResponseMessage response = await http.PostAsJsonAsync(
@@ -56,7 +56,7 @@ public sealed class GroupsEndpointTests(AuthWebApplicationFactory factory)
     [Fact]
     public async Task CreateGroup_WithReadOnlyPermission_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "groups-create-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "groups-create-403")).Id.Value;
         HttpClient http = _factory.CreateAuthorizedClient(tenantId, PermissionCodes.GroupsRead);
 
         HttpResponseMessage response = await http.PostAsJsonAsync(

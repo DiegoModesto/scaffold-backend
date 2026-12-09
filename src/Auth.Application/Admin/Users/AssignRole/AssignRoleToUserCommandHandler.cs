@@ -13,27 +13,29 @@ public sealed class AssignRoleToUserCommandHandler(IAuthDbContext db, ITenantCon
 {
     public async Task<Result> Handle(AssignRoleToUserCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var userId = UserId.From(command.UserId);
+        var roleId = RoleId.From(command.RoleId);
 
         User? user = await db.Users.FirstOrDefaultAsync(
-            u => u.Id == command.UserId && u.TenantId == tenantId && !u.IsDeleted,
+            u => u.Id == userId && u.TenantId == tenantId && !u.IsDeleted,
             cancellationToken);
 
         if (user is null)
         {
-            return Result.Failure(UserErrors.NotFound(command.UserId));
+            return Result.Failure(UserErrors.NotFound(userId));
         }
 
         bool roleExists = await db.Roles.AnyAsync(
-            r => r.Id == command.RoleId && r.TenantId == tenantId && !r.IsDeleted,
+            r => r.Id == roleId && r.TenantId == tenantId && !r.IsDeleted,
             cancellationToken);
 
         if (!roleExists)
         {
-            return Result.Failure(RoleErrors.NotFound(command.RoleId));
+            return Result.Failure(RoleErrors.NotFound(roleId));
         }
 
-        user.AssignRole(command.RoleId);
+        user.AssignRole(roleId);
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

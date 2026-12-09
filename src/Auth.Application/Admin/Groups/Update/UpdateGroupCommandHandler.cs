@@ -12,20 +12,28 @@ public sealed class UpdateGroupCommandHandler(IAuthDbContext db, ITenantContext 
 {
     public async Task<Result> Handle(UpdateGroupCommand command, CancellationToken cancellationToken)
     {
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
+        var groupId = GroupId.From(command.Id);
+
+        Result<GroupName> name = GroupName.Create(command.Name);
+        if (name.IsFailure)
+        {
+            return Result.Failure(name.Error);
+        }
+
         Group? group = await db.Groups.FirstOrDefaultAsync(
-            g => g.Id == command.Id && g.TenantId == tenantId && !g.IsDeleted,
+            g => g.Id == groupId && g.TenantId == tenantId && !g.IsDeleted,
             cancellationToken);
 
         if (group is null)
         {
-            return Result.Failure(GroupErrors.NotFound(command.Id));
+            return Result.Failure(GroupErrors.NotFound(groupId));
         }
 
-        if (group.Name != command.Name)
+        if (group.Name != name.Value)
         {
             bool nameTaken = await db.Groups.AnyAsync(
-                g => g.TenantId == tenantId && g.Name == command.Name && g.Id != command.Id && !g.IsDeleted,
+                g => g.TenantId == tenantId && g.Name == name.Value && g.Id != groupId && !g.IsDeleted,
                 cancellationToken);
             if (nameTaken)
             {
@@ -33,7 +41,10 @@ public sealed class UpdateGroupCommandHandler(IAuthDbContext db, ITenantContext 
             }
         }
 
-        group.UpdateDetails(command.Name, command.Description, command.EntraGroupId);
+        group.UpdateDetails(
+            name.Value,
+            command.Description,
+            command.EntraGroupId is { } entra ? EntraGroupId.From(entra) : null);
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

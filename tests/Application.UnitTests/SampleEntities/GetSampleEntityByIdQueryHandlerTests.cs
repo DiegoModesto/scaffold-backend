@@ -1,25 +1,25 @@
 using Application.Abstractions.Authentication;
-using Application.Abstractions.Data;
 using Application.SampleEntities.GetById;
 using Domain.SampleEntities;
+using Infra.Database;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using SharedKernel;
 using Shouldly;
 
 namespace Application.UnitTests.SampleEntities;
 
 public class GetSampleEntityByIdQueryHandlerTests
 {
-    private sealed class TestDbContext(DbContextOptions<TestDbContext> options)
-        : DbContext(options), IApplicationDbContext
-    {
-        public DbSet<SampleEntity> SampleEntities => Set<SampleEntity>();
-    }
-
-    private static TestDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<TestDbContext>()
+    // The production context over EF InMemory, so the test exercises the real mapping
+    // (value-object converters included) rather than a hand-rolled model.
+    private static ApplicationDbContext CreateContext() =>
+        new(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase($"sample-{Guid.NewGuid()}")
             .Options);
+
+    private static SampleEntity NewEntity(Guid tenantId, string? description = null) =>
+        SampleEntity.Create(TenantId.From(tenantId), SampleEntityName.Create("Test").Value, description);
 
     private static IUserContext CreateUserContext(Guid? tenantId)
     {
@@ -47,22 +47,15 @@ public class GetSampleEntityByIdQueryHandlerTests
     {
         Guid tenantId = Guid.NewGuid();
         await using var ctx = CreateContext();
-        var entity = new SampleEntity
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Name = "Test",
-            Description = "d",
-            CreatedAt = DateTimeOffset.UtcNow
-        };
+        SampleEntity entity = NewEntity(tenantId, "d");
         ctx.SampleEntities.Add(entity);
         await ctx.SaveChangesAsync();
 
         var handler = new GetSampleEntityByIdQueryHandler(ctx, CreateUserContext(tenantId));
-        var result = await handler.Handle(new GetSampleEntityByIdQuery(entity.Id), CancellationToken.None);
+        var result = await handler.Handle(new GetSampleEntityByIdQuery(entity.Id.Value), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Id.ShouldBe(entity.Id);
+        result.Value.Id.ShouldBe(entity.Id.Value);
         result.Value.Name.ShouldBe("Test");
     }
 
@@ -71,20 +64,13 @@ public class GetSampleEntityByIdQueryHandlerTests
     {
         Guid tenantId = Guid.NewGuid();
         await using var ctx = CreateContext();
-        var entity = new SampleEntity
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Name = "Test",
-            CreatedAt = DateTimeOffset.UtcNow,
-            IsDeleted = true,
-            DeletedAt = DateTimeOffset.UtcNow
-        };
+        SampleEntity entity = NewEntity(tenantId);
+        entity.MarkDeleted();
         ctx.SampleEntities.Add(entity);
         await ctx.SaveChangesAsync();
 
         var handler = new GetSampleEntityByIdQueryHandler(ctx, CreateUserContext(tenantId));
-        var result = await handler.Handle(new GetSampleEntityByIdQuery(entity.Id), CancellationToken.None);
+        var result = await handler.Handle(new GetSampleEntityByIdQuery(entity.Id.Value), CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();
     }
@@ -93,18 +79,12 @@ public class GetSampleEntityByIdQueryHandlerTests
     public async Task Handle_Should_ReturnNotFound_WhenEntityBelongsToAnotherTenant()
     {
         await using var ctx = CreateContext();
-        var entity = new SampleEntity
-        {
-            Id = Guid.NewGuid(),
-            TenantId = Guid.NewGuid(),
-            Name = "Test",
-            CreatedAt = DateTimeOffset.UtcNow
-        };
+        SampleEntity entity = NewEntity(Guid.NewGuid());
         ctx.SampleEntities.Add(entity);
         await ctx.SaveChangesAsync();
 
         var handler = new GetSampleEntityByIdQueryHandler(ctx, CreateUserContext(Guid.NewGuid()));
-        var result = await handler.Handle(new GetSampleEntityByIdQuery(entity.Id), CancellationToken.None);
+        var result = await handler.Handle(new GetSampleEntityByIdQuery(entity.Id.Value), CancellationToken.None);
 
         result.IsFailure.ShouldBeTrue();
     }

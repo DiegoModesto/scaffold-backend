@@ -53,7 +53,7 @@ public sealed class InitiateNetSuiteSsoEndpointTests(AuthWebApplicationFactory f
     [Fact]
     public async Task Initiate_SelfSso_WithNetSuiteEmail_ReturnsAutoSubmitForm()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "saml-self")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "saml-self")).Id.Value;
         var user = await _factory.SeedUserAsync(tenantId, Guid.NewGuid(), "self@example.com");
 
         // Set NetSuite email directly via DbContext
@@ -61,7 +61,7 @@ public sealed class InitiateNetSuiteSsoEndpointTests(AuthWebApplicationFactory f
         {
             var db = scope.ServiceProvider.GetRequiredService<Auth.Infra.Database.AuthDbContext>();
             var u = await db.Users.FindAsync(user.Id);
-            u!.SetNetSuiteEmail("self@netsuite.example");
+            u!.SetNetSuiteEmail(AuthTestValues.Email("self@netsuite.example"));
             await db.SaveChangesAsync();
         }
 
@@ -71,7 +71,7 @@ public sealed class InitiateNetSuiteSsoEndpointTests(AuthWebApplicationFactory f
             null));
 
         WebApplicationFactory<Auth.API.Program> wired = WithStubSigner(stub);
-        HttpClient http = AuthorizedClient(wired, tenantId, user.Id);
+        HttpClient http = AuthorizedClient(wired, tenantId, user.Id.Value);
 
         HttpResponseMessage response = await http.PostAsync(
             "/saml/netsuite/initiate",
@@ -89,12 +89,12 @@ public sealed class InitiateNetSuiteSsoEndpointTests(AuthWebApplicationFactory f
     [Fact]
     public async Task Initiate_SelfSso_WithoutNetSuiteEmail_ReturnsProblem()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "saml-no-email")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "saml-no-email")).Id.Value;
         var user = await _factory.SeedUserAsync(tenantId, Guid.NewGuid(), "no-email@example.com");
 
         var stub = new StubNetSuiteSamlSigner(null);
         WebApplicationFactory<Auth.API.Program> wired = WithStubSigner(stub);
-        HttpClient http = AuthorizedClient(wired, tenantId, user.Id);
+        HttpClient http = AuthorizedClient(wired, tenantId, user.Id.Value);
 
         HttpResponseMessage response = await http.PostAsync(
             "/saml/netsuite/initiate",
@@ -110,13 +110,13 @@ public sealed class InitiateNetSuiteSsoEndpointTests(AuthWebApplicationFactory f
     [Fact]
     public async Task Initiate_AdminOnBehalf_WithoutUsersWrite_Returns403()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "saml-onbehalf-403")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "saml-onbehalf-403")).Id.Value;
         var caller = await _factory.SeedUserAsync(tenantId, Guid.NewGuid(), "caller@example.com");
         var target = await _factory.SeedUserAsync(tenantId, Guid.NewGuid(), "target@example.com");
 
         var stub = new StubNetSuiteSamlSigner(null);
         WebApplicationFactory<Auth.API.Program> wired = WithStubSigner(stub);
-        HttpClient http = AuthorizedClient(wired, tenantId, caller.Id /* no permission */);
+        HttpClient http = AuthorizedClient(wired, tenantId, caller.Id.Value /* no permission */);
 
         var content = new FormUrlEncodedContent(new[]
         {
@@ -130,7 +130,7 @@ public sealed class InitiateNetSuiteSsoEndpointTests(AuthWebApplicationFactory f
     [Fact]
     public async Task Initiate_AdminOnBehalf_WithUsersWrite_ReturnsAutoSubmitForm()
     {
-        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "saml-onbehalf-ok")).Id;
+        Guid tenantId = (await _factory.SeedTenantAsync(Guid.NewGuid(), "saml-onbehalf-ok")).Id.Value;
         var caller = await _factory.SeedUserAsync(tenantId, Guid.NewGuid(), "admin@example.com");
         var target = await _factory.SeedUserAsync(tenantId, Guid.NewGuid(), "target2@example.com");
 
@@ -138,7 +138,7 @@ public sealed class InitiateNetSuiteSsoEndpointTests(AuthWebApplicationFactory f
         {
             var db = scope.ServiceProvider.GetRequiredService<Auth.Infra.Database.AuthDbContext>();
             var u = await db.Users.FindAsync(target.Id);
-            u!.SetNetSuiteEmail("target2@netsuite.example");
+            u!.SetNetSuiteEmail(AuthTestValues.Email("target2@netsuite.example"));
             await db.SaveChangesAsync();
         }
 
@@ -148,7 +148,7 @@ public sealed class InitiateNetSuiteSsoEndpointTests(AuthWebApplicationFactory f
             null));
 
         WebApplicationFactory<Auth.API.Program> wired = WithStubSigner(stub);
-        HttpClient http = AuthorizedClient(wired, tenantId, caller.Id, PermissionCodes.UsersWrite);
+        HttpClient http = AuthorizedClient(wired, tenantId, caller.Id.Value, PermissionCodes.UsersWrite);
 
         var content = new FormUrlEncodedContent(new[]
         {
@@ -160,7 +160,7 @@ public sealed class InitiateNetSuiteSsoEndpointTests(AuthWebApplicationFactory f
         string body = await response.Content.ReadAsStringAsync();
         body.ShouldContain("ON_BEHALF_BASE64");
         // Verify the signer was called with the target user id (via stub recording).
-        stub.LastUserId.ShouldBe(target.Id);
+        stub.LastUserId.ShouldBe(target.Id.Value);
     }
 
     private sealed class StubNetSuiteSamlSigner : INetSuiteSamlSigner

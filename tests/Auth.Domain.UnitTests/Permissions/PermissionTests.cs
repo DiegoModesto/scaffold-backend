@@ -8,10 +8,10 @@ public sealed class PermissionTests
     [Fact]
     public void Create_ShouldStoreCodeAndDescription()
     {
-        Permission permission = Permission.Create("users.read", "Read users");
+        Permission permission = Permission.Create(AuthTestValues.PermissionCode("users.read"), "Read users");
 
-        permission.Id.ShouldNotBe(Guid.Empty);
-        permission.Code.ShouldBe("users.read");
+        permission.Id.Value.ShouldNotBe(Guid.Empty);
+        permission.Code.Value.ShouldBe("users.read");
         permission.Description.ShouldBe("Read users");
     }
 }

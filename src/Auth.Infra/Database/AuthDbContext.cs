@@ -8,6 +8,7 @@ using Auth.Domain.Roles;
 using Auth.Domain.Tenants;
 using Auth.Domain.Users;
 using Auth.Infra.Database.Joins;
+using Infra.Database.Conventions;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
@@ -44,6 +45,9 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
         modelBuilder.UseOpenIddict();
     }
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.MapValueObjects(typeof(User).Assembly, typeof(TenantId).Assembly);
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         EnforceTenantGuard();
@@ -58,8 +62,11 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
             return;
         }
 
-        Guid tenantId = tenant.TenantId;
-        foreach (var entry in ChangeTracker.Entries())
+        TenantId tenantId = tenant.TenantId;
+
+        // Typed contract instead of a "TenantId" string lookup: a CLR-type change can no longer
+        // turn the guard into a silent no-op (AuthDbContextTenantGuardTests pins this).
+        foreach (var entry in ChangeTracker.Entries<ITenantOwned>())
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified))
             {
@@ -74,22 +81,10 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
                 continue;
             }
 
-            var tenantProperty = entry.Metadata.FindProperty("TenantId");
-            if (tenantProperty is null)
-            {
-                continue;
-            }
-
-            object? current = entry.Property("TenantId").CurrentValue;
-            if (current is not Guid currentTenantId)
-            {
-                continue;
-            }
-
-            if (currentTenantId != tenantId)
+            if (entry.Entity.TenantId != tenantId)
             {
                 throw new InvalidOperationException(
-                    $"Tenant guard violation: entity '{entry.Metadata.ClrType.Name}' has TenantId '{currentTenantId}' " +
+                    $"Tenant guard violation: entity '{entry.Metadata.ClrType.Name}' has TenantId '{entry.Entity.TenantId}' " +
                     $"but the ambient tenant context is '{tenantId}'.");
             }
         }
@@ -110,7 +105,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
             .ToList();
         foreach (var entry in userEntries)
         {
-            await ReconcileAsync<UserRole>(
+            await ReconcileAsync<UserRole, RoleId>(
                 entry.Entity.RoleIds,
                 ur => ur.UserId == entry.Entity.Id,
                 roleId => new UserRole { UserId = entry.Entity.Id, RoleId = roleId },
@@ -118,7 +113,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
                 isNew: entry.State == EntityState.Added,
                 cancellationToken).ConfigureAwait(false);
 
-            await ReconcileAsync<UserGroup>(
+            await ReconcileAsync<UserGroup, GroupId>(
                 entry.Entity.GroupIds,
                 ug => ug.UserId == entry.Entity.Id,
                 groupId => new UserGroup { UserId = entry.Entity.Id, GroupId = groupId },
@@ -132,7 +127,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
             .ToList();
         foreach (var entry in groupEntries)
         {
-            await ReconcileAsync<GroupRole>(
+            await ReconcileAsync<GroupRole, RoleId>(
                 entry.Entity.RoleIds,
                 gr => gr.GroupId == entry.Entity.Id,
                 roleId => new GroupRole { GroupId = entry.Entity.Id, RoleId = roleId },
@@ -146,7 +141,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
             .ToList();
         foreach (var entry in roleEntries)
         {
-            await ReconcileAsync<RolePermission>(
+            await ReconcileAsync<RolePermission, PermissionId>(
                 entry.Entity.PermissionIds,
                 rp => rp.RoleId == entry.Entity.Id,
                 permissionId => new RolePermission { RoleId = entry.Entity.Id, PermissionId = permissionId },
@@ -156,17 +151,18 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
         }
     }
 
-    private async Task ReconcileAsync<TJoin>(
-        IReadOnlyCollection<Guid> desiredIds,
+    private async Task ReconcileAsync<TJoin, TId>(
+        IReadOnlyCollection<TId> desiredIds,
         System.Linq.Expressions.Expression<Func<TJoin, bool>> ownerFilter,
-        Func<Guid, TJoin> factory,
-        Func<TJoin, Guid> getOtherId,
+        Func<TId, TJoin> factory,
+        Func<TJoin, TId> getOtherId,
         bool isNew,
         CancellationToken cancellationToken)
         where TJoin : class
+        where TId : struct
     {
-        var desired = new HashSet<Guid>(desiredIds);
-        var existing = new HashSet<Guid>();
+        var desired = new HashSet<TId>(desiredIds);
+        var existing = new HashSet<TId>();
 
         if (!isNew)
         {
@@ -189,7 +185,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
             {
                 continue;
             }
-            Guid otherId = getOtherId(entry.Entity);
+            TId otherId = getOtherId(entry.Entity);
             switch (entry.State)
             {
                 case EntityState.Added:
@@ -202,7 +198,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
         }
 
         // Add rows that should exist but don't.
-        foreach (Guid toAdd in desired.Except(existing))
+        foreach (TId toAdd in desired.Except(existing))
         {
             Set<TJoin>().Add(factory(toAdd));
         }
@@ -211,10 +207,10 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options, ITena
         // attach a stub keyed on the composite PK before marking it Deleted. Avoids
         // duplicate-tracking exceptions when the join set was previously materialized
         // by tracked queries elsewhere in the unit of work.
-        foreach (Guid otherId in existing.Except(desired))
+        foreach (TId otherId in existing.Except(desired))
         {
             TJoin? tracked = ChangeTracker.Entries<TJoin>()
-                .FirstOrDefault(e => compiledOwnerFilter(e.Entity) && getOtherId(e.Entity) == otherId)
+                .FirstOrDefault(e => compiledOwnerFilter(e.Entity) && EqualityComparer<TId>.Default.Equals(getOtherId(e.Entity), otherId))
                 ?.Entity;
 
             if (tracked is not null)

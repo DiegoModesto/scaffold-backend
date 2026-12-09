@@ -3,6 +3,8 @@ using System.Security.Claims;
 using Auth.Application.Abstractions.Tenancy;
 using Microsoft.AspNetCore.Http;
 
+using SharedKernel;
+
 namespace Auth.Infra.Tenancy;
 
 internal sealed class TenantContext(IHttpContextAccessor httpContextAccessor) : ITenantContext
@@ -11,9 +13,9 @@ internal sealed class TenantContext(IHttpContextAccessor httpContextAccessor) : 
 
     public bool HasTenant => TryGetTenantId(out _);
 
-    public Guid TenantId =>
+    public TenantId TenantId =>
         TryGetTenantId(out Guid tenantId)
-            ? tenantId
+            ? TenantId.From(tenantId)
             : throw new InvalidOperationException(
                 "No tenant is in scope. Check ITenantContext.HasTenant before reading TenantId.");
 

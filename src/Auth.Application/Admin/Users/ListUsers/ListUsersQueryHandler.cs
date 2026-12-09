@@ -19,23 +19,23 @@ public sealed class ListUsersQueryHandler(IAuthDbContext db, ITenantContext tena
     {
         int page = query.Page < 1 ? 1 : query.Page;
         int pageSize = query.PageSize is < 1 or > 200 ? 50 : query.PageSize;
-        Guid tenantId = tenant.TenantId;
+        TenantId tenantId = tenant.TenantId;
 
         IQueryable<User> q = db.Users.Where(u => u.TenantId == tenantId && !u.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             string s = query.Search.Trim();
-            q = q.Where(u => u.Email.Contains(s) || u.DisplayName.Contains(s));
+            q = q.Where(u => ((string)u.Email).Contains(s) || ((string)u.DisplayName).Contains(s));
         }
 
         int total = await q.CountAsync(cancellationToken);
 
         List<UserSummary> items = await q
-            .OrderBy(u => u.Email)
+            .OrderBy(u => (string)u.Email)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(u => new UserSummary(u.Id, u.Email, u.DisplayName, u.IsActive))
+            .Select(u => new UserSummary(u.Id.Value, u.Email.Value, u.DisplayName.Value, u.IsActive))
             .ToListAsync(cancellationToken);
 
         return new PagedResponse<UserSummary>(items, page, pageSize, total);
